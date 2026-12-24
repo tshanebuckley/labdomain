@@ -1,5 +1,5 @@
-# Tests labdomain in its three languages on every push; on a version tag (v0.1.0) publishes a release with the
-# .NET package and the Python wheel.
+# Tests labdomain in its three languages on every push; on a version tag (v0.2.0) publishes a release with the .NET
+# packages and the Python wheels, with the Rust library for each system in them.
 name: build
 on:
   push:
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -18,19 +18,76 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
-      - run: cargo test && cargo clippy --all-targets -- -D warnings
+      - run: |
+          cargo test --workspace --features stand-in
+          cargo clippy --workspace --all-targets --features stand-in -- -D warnings
+          cargo build --workspace --examples --features stand-in
+          cargo build --workspace
         working-directory: rust
       - run: dotnet run --project dotnet/LabDomain.Tests
-      - run: pip install pytest build && PYTHONPATH=. pytest
+      - run: pip install pytest && PYTHONPATH=. pytest
         working-directory: python
+
+  # The Rust library for each system: .NET's name for it, Rust's, and the file.
+  native:
+    strategy:
+      matrix:
+        include:
+          - { rid: linux-x64, on: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: liblabdomain.so }
+          - { rid: win-x64, on: windows-latest, target: x86_64-pc-windows-msvc, file: labdomain.dll }
+          - { rid: osx-arm64, on: macos-latest, target: aarch64-apple-darwin, file: liblabdomain.dylib }
+          - { rid: osx-x64, on: macos-latest, target: x86_64-apple-darwin, file: liblabdomain.dylib }
+          - { rid: android-arm64, on: ubuntu-latest, target: aarch64-linux-android, file: liblabdomain.so, abi: arm64-v8a }
+          - { rid: android-x64, on: ubuntu-latest, target: x86_64-linux-android, file: liblabdomain.so, abi: x86_64 }
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }}
+      - if: ${{ !matrix.abi }}
+        run: cargo build --release -p labdomain-ffi --target ${{ matrix.target }}
+        working-directory: rust
+      # (16 KB pages: Google Play asks for them.)
+      - if: ${{ matrix.abi }}
+        env: { RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384" }
+        run: |
+          cargo install cargo-ndk --locked
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t ${{ matrix.abi }} build --release -p labdomain-ffi
+        working-directory: rust
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.rid }}
+          path: rust/target/${{ matrix.target }}/release/${{ matrix.file }}
+          if-no-files-found: error
+
+  pack:
+    needs: [test, native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: "10.0.x" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v8
+        with: { path: dotnet/LabDomain.GitHub/native }
+      - run: |
+          dotnet pack dotnet/LabDomain -c Release -o dist
+          dotnet pack dotnet/LabDomain.GitHub -c Release -o dist
+          pip install build wheel
+          for x in linux-x64:manylinux_2_35_x86_64 win-x64:win_amd64 osx-arm64:macosx_11_0_arm64 osx-x64:macosx_10_12_x86_64; do
+            rm -rf python/labdomain/native && cp -r "dotnet/LabDomain.GitHub/native/${x%%:*}" python/labdomain/native
+            python -m build --wheel --outdir wheels python
+            python -m wheel tags --platform-tag "${x##*:}" --remove wheels/*-none-any.whl
+          done
+          mv wheels/* dist/
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: dist }
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           v="${GITHUB_REF_NAME#v}"
           grep -qx "version = \"$v\"" rust/Cargo.toml
-          grep -q "<Version>$v</Version>" dotnet/LabDomain/LabDomain.csproj
+          for p in LabDomain LabDomain.GitHub; do grep -q "<Version>$v</Version>" dotnet/$p/$p.csproj; done
           grep -qx "__version__ = \"$v\"" python/labdomain/__init__.py
-          dotnet pack dotnet/LabDomain -c Release -o dist
-          python -m build --wheel --outdir dist python
           gh release create "$GITHUB_REF_NAME" dist/* --title "labdomain $v" --generate-notes

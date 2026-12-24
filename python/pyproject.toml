@@ -9,5 +9,9 @@ description = "What a lab's programs mean by a slide, a tube, a stain or a stora
 license = "MIT"
 requires-python = ">=3.10"
 
+[tool.hatch.build.targets.wheel]
+packages = ["labdomain"]
+artifacts = ["labdomain/native/*"]
+
 [tool.hatch.version]
 path = "labdomain/__init__.py"

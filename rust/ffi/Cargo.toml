@@ -1,0 +1,18 @@
+[package]
+name = "labdomain-ffi"
+version = "0.2.0"
+edition = "2021"
+description = "labdomain's GitHub functions for other languages: one C function, JSON in and out"
+license = "MIT"
+publish = false
+
+[lib]
+name = "labdomain"
+crate-type = ["cdylib"]
+
+[dependencies]
+labdomain = { path = "..", features = ["github"] }
+serde_json = "1"
+
+[dev-dependencies]
+labdomain = { path = "..", features = ["stand-in"] }

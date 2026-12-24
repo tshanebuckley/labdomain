@@ -237,6 +237,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "labdomain-ffi"
+version = "0.2.0"
+dependencies = [
+ "labdomain",
+ "serde_json",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"

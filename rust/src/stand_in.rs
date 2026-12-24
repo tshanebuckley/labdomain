@@ -170,6 +170,7 @@ fn answer(hub: &mut Hub, method: &str, url: &str, token: Option<String>, raw: bo
             ok(json!({ "tree": list, "truncated": false }))
         }
         ("GET", ["git", "blobs", sha]) => (200, r.blobs[*sha].clone()),
+        ("POST", ["git", "blobs"]) => ok(json!({ "sha": r.blob(&text(&body["content"])) })),
         ("POST", ["git", "trees"]) => {
             let mut files = r.trees[&text(&body["base_tree"])].clone();
             for e in body["tree"].as_array().into_iter().flatten() {

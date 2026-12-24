@@ -1,6 +1,7 @@
 // Run with `dotnet run`. The files in test-vectors/ are read alike by every version of labdomain.
 using System.Text.Json.Nodes;
 using LabDomain;
+using LabDomain.GitHub;
 
 int failed = 0;
 void Test(string name, Action body)
@@ -54,6 +55,39 @@ Test("parts go together in any order", () =>
 });
 
 Test("days", () => True(Item.Day("2026-12-24T14:30") == new DateTime(2026, 12, 24) && Item.Day("soon") is null && Item.Day(null) is null, "day"));
+
+// The Rust library, against the stand-in for GitHub; both are built by cargo.
+var rust = Path.Combine(AppContext.BaseDirectory, "../../../../../rust/target/debug");
+var hub = Path.Combine(rust, "examples", OperatingSystem.IsWindows() ? "stand_in.exe" : "stand_in");
+var lib = new[] { "liblabdomain.so", "liblabdomain.dylib", "labdomain.dll" }.Select(n => Path.Combine(rust, n)).FirstOrDefault(File.Exists);
+if (File.Exists(hub) && lib is not null)
+{
+    System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Repository).Assembly,
+        (name, _, _) => name == "labdomain" ? System.Runtime.InteropServices.NativeLibrary.Load(Path.GetFullPath(lib)) : IntPtr.Zero);
+    using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(hub) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+    var api = p.StandardOutput.ReadLine()!;
+    Test("GitHub, through the Rust library", () =>
+    {
+        var data = new Repository("lab/data", "tok", Api: api);
+        True(data.InfoAsync().Result is { Private: true, Role: Role.Data }, "info");
+        var known = data.LookUpAsync("SL-A0004").Result.Single();
+        True(known.Study == "HSV-1 in organoids" && known.Item.Code == "SL-A0004", "look up");
+        True(!data.ToString().Contains("tok"), "the token is not shown");
+        var open = new Repository("lab/open", "tok", Api: api);
+        True(open.MarkAsync(Role.Templates).Result.Role == Role.Templates, "mark");
+        var none = new Dictionary<string, string?> { ["templates/a.json"] = null };
+        var one = open.SaveAsync(new Dictionary<string, string?> { ["templates/a.json"] = "1 µM" }, "one", none).Result;
+        True(one["templates/a.json"] == Repository.Hash("1 µM"), "hash");
+        try { open.SaveAsync(new Dictionary<string, string?> { ["templates/a.json"] = "2" }, "two", none).GetAwaiter().GetResult(); True(false, "covered a change"); }
+        catch (GitHubException e) { True(e.Changed, e.Message); }
+        True(new Repository("lab/open", Api: api).FileAsync("templates/a.json").Result == "1 µM", "read");
+        try { new Repository("lab/data", Api: api).InfoAsync().GetAwaiter().GetResult(); True(false, "private"); }
+        catch (GitHubException e) { True(e.Missing, e.Message); }
+        True(Repository.ReadName("github.com/me/x.git") == "me/x" && Repository.TokenPage("LabelForge", "me/x").Contains("target_name=me"), "names");
+    });
+    p.StandardInput.WriteLine();
+}
+else Console.WriteLine("  SKIP  GitHub (cargo build --workspace --examples --features stand-in, in rust/)");
 
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed;

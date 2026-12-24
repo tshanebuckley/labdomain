@@ -255,6 +255,14 @@ impl Repo {
         self.json("PUT", &format!("/contents/{MARK}"), Some(body)).map(drop)
     }
 
+    /// Whether the token can save here: stores a small text that belongs to no file, which GitHub drops again.
+    pub fn can_save(&self) -> Result<()> {
+        if self.token.is_none() {
+            return said(format!("{} can only be read: saving needs a token", self.name));
+        }
+        self.json("POST", "/git/blobs", Some(json!({ "content": "labdomain", "encoding": "utf-8" }))).map(drop)
+    }
+
     /// One file, by its path; none: it isn't there.
     pub fn file(&self, path: &str) -> Result<Option<String>> {
         match self.send("GET", &format!("/contents/{}", encoded(path)), None, true) {

@@ -15,21 +15,39 @@ the screen. For a private link there is [lablink](https://github.com/tshanebuckl
 
 | Folder | |
 | --- | --- |
-| `rust/` | the crate `labdomain`: `Doc`, `Item`..., `doc.codes()`, `Doc::read`, `Parts` |
-| `dotnet/LabDomain/` | the package `LabDomain` for .NET 8 and later: the same in C#, no native library |
-| `python/` | `labdomain` for Python 3.10 and later, no dependencies: `read`, `code`, `join` |
+| `rust/` | the crate `labdomain`: `Doc`, `Item`..., and with the feature `github`: `github`, `data`, `files` |
+| `rust/ffi/` | the same GitHub functions for other languages: one C function, JSON in and out |
+| `dotnet/LabDomain/` | the package `LabDomain` for .NET 8 and later: the vocabulary in C#, no native library |
+| `dotnet/LabDomain.GitHub/` | the package `LabDomain.GitHub`: `Repository`, on the Rust library |
+| `python/` | `labdomain` for Python 3.10 and later: `read`, `code`, `join`; and `labdomain.github`, on the Rust library |
 | `test-vectors/` | documents and their codes, which all three read alike |
 
-The format is small, so each language has its own code for it instead of a wrapper around one library.
+The QR format is small, so each language has its own code for it. GitHub is not: that is written once, in Rust.
+
+## GitHub
+
+Modules, templates and data are shared through repositories, any number of them, public or private. Each has **one** role, in a file at
+its root: `.labdomain` with `{ "labdomain": 1, "holds": "data" }`. (LabelForge's `.labelforge` is read too.) What a data repository looks like,
+and the rules, are in [SPEC.md](SPEC.md#repositories).
+
+- **What is missing is exchanged; nothing is synced.** Both sides are compared by the ids of their entries.
+- **Nobody is overwritten.** A commit is made on top of what was read, and refused when someone else saved in between.
+- **Tokens** are kept by the program, and only sent to GitHub: one fine-grained token per repository (*Contents: read and write*).
+
+```csharp
+var data = new Repository("me/lab-data", token);
+foreach (var known in await data.LookUpAsync("SL-A0004")) ...
+```
 
 ## Using it
 
-Neither package is published yet. Rust: `labdomain = { git = "https://github.com/tshanebuckley/labdomain", tag = "v0.1.0" }` once this repository
+Neither package is published yet. Rust: `labdomain = { git = "https://github.com/tshanebuckley/labdomain", tag = "v0.2.0", features = ["github"] }` once this repository
 is on GitHub. .NET: put `LabDomain.<version>.nupkg` in a folder and name it as a package source.
 
 ## Building
 
-    cd rust && cargo test
+    cd rust && cargo test --workspace --features stand-in
+    cargo build --workspace --examples --features stand-in && cargo build --workspace   # (for the tests of the others)
     dotnet run --project dotnet/LabDomain.Tests
     cd python && PYTHONPATH=. pytest
     dotnet pack dotnet/LabDomain -c Release -o dist

@@ -60,3 +60,46 @@ longer job is split between items into parts. An item that is longer by itself h
 
 A code on a screen can be read by anyone who sees it: nothing here is encrypted. For a private link between a phone and a computer there is
 [lablink](https://github.com/tshanebuckley/lablink); a labdomain document can go over it as a message like any other text.
+
+## Repositories
+
+A repository on GitHub holds one of: `modules` (`conditions/`, `vessels/`, `samples/`), `templates` (`templates/` for labels, `graphs/`),
+`data` or `labels` (LabelForge's pages). `.labdomain` at its root says which.
+
+### Data
+
+| Path | |
+| --- | --- |
+| `graphs/<graph>/<computer>.jsonl` | a graph's entries, one JSON object per line, in the file of the computer they were first recorded on |
+| `templates/<kind>@<version>.json` | the graph templates they were started with |
+| `samples/<prefix>/<code>.json` | what a code stands for now: a list of `{ graph, node, study, item }`, `item` as in a job. More than one when two computers gave the same code |
+| `computers/<computer>.json` | `{ tag, name }`: the letters in this computer's codes (`SL-A0004`), so that no two give the same |
+
+An entry has at least `id` and `origin` (the computer), each of letters, digits and dashes. All else is the business of the program that made it.
+
+- **Entries are only added.** To exchange, compare ids: pull those that aren't here, push those that aren't there.
+- The same id with other contents: someone changed a file by hand. Refuse it and say which.
+- Lines are added at the end of a file; those that are there stay as they are.
+- Commit on top of the commit that was read, without force. When that is refused, read again, take in what is new, and push again.
+- Whether entries of two computers go together is for the program to check **before** it pushes. labtrack replays the graph; when it doesn't
+  hold, a person chooses whose entries stay, and the others are taken back by further entries.
+- `samples/` and `computers/` are made from the entries and can be made again. `samples/` answers a scanned label with one small file.
+
+### Modules and templates
+
+These are files that people edit. Remember the hash (git's) that both sides had last. Changed on one side only: it goes to the other. On both: a
+person decides. Deleted on one side: it stays on the other, and doesn't come back.
+
+### Calling the Rust library
+
+`labdomain_call(request)` takes and gives JSON. All but the first three take `repo`, and may have `token`, `cache` (a folder), `api` (an address).
+
+| `do` | takes | gives |
+| --- | --- | --- |
+| `repo_name`, `hash`, `token_page` | `repo`; `text`; `app`, `repo` | a text |
+| `info`, `mark` | `mark`: `role` | `{ name, private, branch, role }` |
+| `can_save` | | `true`, or an error that says why not |
+| `files` | | path to hash |
+| `file`, `read` | `path`; `hash` | the text (`file`: null when it isn't there) |
+| `save` | `files` (path to text or null), `message`, `seen` (path to hash or null) | path to new hash |
+| `look_up` | `code` | the list in `samples/` |

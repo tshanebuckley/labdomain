@@ -26,3 +26,10 @@ tempfile = "3"
 [[test]]
 name = "github"
 required-features = ["stand-in"]
+
+[workspace]
+members = ["ffi"]
+
+[profile.release]
+strip = true
+lto = true

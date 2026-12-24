@@ -193,6 +193,13 @@ fn a_file_can_be_read_at_the_commit_it_was_pinned_to() {
     assert_eq!(String::from_utf8(then).unwrap(), "id: qpcr\nversion: 1\n", "pinned to the commit, not to the name");
     assert_eq!(String::from_utf8(now).unwrap(), "id: qpcr\nversion: 2\n");
 
+    // The files as they were at a commit, which is how a pinned folder is read whole.
+    let was = r.snapshot_at(&one).unwrap();
+    assert_eq!(was.files.keys().cloned().collect::<Vec<_>>(), [".labdomain", "plugins/qpcr/plugin.yaml"]);
+    assert_eq!(was.head(), one);
+    let now = r.snapshot_at(&three).unwrap();
+    assert_eq!(now.files.len(), 3, "bca came later: {:?}", now.files.keys().collect::<Vec<_>>());
+
     // A commit that isn't there, and a file that isn't in that commit.
     assert!(r.file_at("plugins/qpcr/plugin.yaml", "0000000").unwrap().is_none());
     assert!(r.file_at("plugins/bca/plugin.yaml", &one).unwrap().is_none(), "bca was not there yet");

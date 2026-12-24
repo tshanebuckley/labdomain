@@ -156,3 +156,44 @@ fn files_changed_on_one_side_go_to_the_other() {
     let last = files::agreed(&last, &files::read(&r, &there, &c.pull).unwrap(), &there);
     assert_eq!(files::compare(&here, &there, &last, wanted), Default::default());
 }
+
+/// A file read at one commit, and the commit that last changed a folder: what pinning an analysis rests on.
+#[test]
+fn a_file_can_be_read_at_the_commit_it_was_pinned_to() {
+    let hub = StandIn::new();
+    hub.create("lab/modules", false, "t1");
+    let r = repo(&hub, "lab/modules", Some("t1"));
+
+    // Nothing in it yet: there is no commit to pin to, and that is said rather than guessed at.
+    assert_eq!(r.latest("").unwrap(), None);
+    assert_eq!(r.file_at("plugins/qpcr/plugin.yaml", "main").unwrap(), None);
+    r.mark(Role::Modules).unwrap();
+
+    let save = |path: &str, text: &str, message: &str| {
+        let there = r.snapshot().unwrap();
+        r.commit(&there, &[(path.to_string(), Some(text.to_string()))].into(), message).unwrap()
+    };
+    let first = save("plugins/qpcr/plugin.yaml", "id: qpcr\nversion: 1\n", "qpcr");
+    let one = first.head().to_string();
+    assert_eq!(r.latest("plugins/qpcr").unwrap().as_deref(), Some(one.as_str()));
+
+    // Another analysis: the first one's newest commit doesn't move, because nothing of it changed.
+    save("plugins/bca/plugin.yaml", "id: bca\nversion: 1\n", "bca");
+    assert_eq!(r.latest("plugins/qpcr").unwrap().as_deref(), Some(one.as_str()), "qpcr is where it was");
+    let two = r.latest("plugins/bca").unwrap().unwrap();
+    assert_ne!(two, one);
+
+    // Now the first one changes: its newest commit moves, and the old one still reads as it was.
+    let after = save("plugins/qpcr/plugin.yaml", "id: qpcr\nversion: 2\n", "qpcr again");
+    let three = after.head().to_string();
+    assert_ne!(three, one);
+    assert_eq!(r.latest("plugins/qpcr").unwrap().as_deref(), Some(three.as_str()));
+    let then = r.file_at("plugins/qpcr/plugin.yaml", &one).unwrap().unwrap();
+    let now = r.file_at("plugins/qpcr/plugin.yaml", &three).unwrap().unwrap();
+    assert_eq!(String::from_utf8(then).unwrap(), "id: qpcr\nversion: 1\n", "pinned to the commit, not to the name");
+    assert_eq!(String::from_utf8(now).unwrap(), "id: qpcr\nversion: 2\n");
+
+    // A commit that isn't there, and a file that isn't in that commit.
+    assert!(r.file_at("plugins/qpcr/plugin.yaml", "0000000").unwrap().is_none());
+    assert!(r.file_at("plugins/bca/plugin.yaml", &one).unwrap().is_none(), "bca was not there yet");
+}

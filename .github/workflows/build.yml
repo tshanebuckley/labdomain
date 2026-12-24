@@ -1,0 +1,36 @@
+# Tests labdomain in its three languages on every push; on a version tag (v0.1.0) publishes a release with the
+# .NET package and the Python wheel.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: "10.0.x" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: cargo test && cargo clippy --all-targets -- -D warnings
+        working-directory: rust
+      - run: dotnet run --project dotnet/LabDomain.Tests
+      - run: pip install pytest build && PYTHONPATH=. pytest
+        working-directory: python
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -qx "version = \"$v\"" rust/Cargo.toml
+          grep -q "<Version>$v</Version>" dotnet/LabDomain/LabDomain.csproj
+          grep -qx "__version__ = \"$v\"" python/labdomain/__init__.py
+          dotnet pack dotnet/LabDomain -c Release -o dist
+          python -m build --wheel --outdir dist python
+          gh release create "$GITHUB_REF_NAME" dist/* --title "labdomain $v" --generate-notes

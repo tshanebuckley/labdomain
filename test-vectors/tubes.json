@@ -1,0 +1,21 @@
+{
+  "lab": 1,
+  "kind": "labels",
+  "from": "labtrack 0.3.0",
+  "job": "0a1b2c3d",
+  "name": "NPC antiviral plate",
+  "part": [1, 2],
+  "items": [
+    {
+      "what": "tube", "code": "RL-0005", "type": "RNA lysate", "label": "A5",
+      "of": { "cell_line": "KOLF2.1J", "cell_type": "Neural progenitor" },
+      "made": "2026-12-21T06:15",
+      "exposures": [
+        { "condition": "virus_infection", "record": { "virus": "Herpes simplex virus 1", "strain": "17syn+", "moi": "0.1", "time": "6", "time_unit": "hours post infection" }, "from": "2026-12-21T00:15" },
+        { "condition": "treatment", "record": { "agents": [ { "name": "Acyclovir", "conc": "50", "conc_unit": "µM" } ] }, "text": "Acyclovir 50 µM", "from": "2026-12-20", "until": "2026-12-21T00:15" }
+      ],
+      "place": { "unit": "FRZ-1", "temperature": -80.0, "box": "Lysates 7", "position": "A1" }
+    },
+    { "what": "tube", "code": "FX-0004", "type": "Fixed organoids", "age_days": 45, "count": 6, "made": "2026-10-10" }
+  ]
+}

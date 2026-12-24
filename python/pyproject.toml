@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "labdomain"
+dynamic = ["version"]
+description = "What a lab's programs mean by a slide, a tube, a stain or a storage place, and how that fits in a QR code"
+license = "MIT"
+requires-python = ">=3.10"
+
+[tool.hatch.version]
+path = "labdomain/__init__.py"

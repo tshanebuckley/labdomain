@@ -1,4 +1,5 @@
 // Run with `dotnet run`. The files in test-vectors/ are read alike by every version of labdomain.
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LabDomain;
 using LabDomain.GitHub;
@@ -15,6 +16,31 @@ string Why(string text) { try { Doc.Read(text); return ""; } catch (LabDomainExc
 var dir = Path.Combine(AppContext.BaseDirectory, "test-vectors");
 var slides = Doc.Read(File.ReadAllText(Path.Combine(dir, "slides.txt")));
 
+// The vectors say what the numbers are, not how they are spelled. A storage temperature is a float
+// everywhere, and Rust writes it -80.0, while .NET writes the same double -80: both are that number.
+// JsonNode.DeepEquals compares how a number is written, and whether it forgives this has changed
+// between .NET 10 patch releases, so numbers are compared as numbers here and the rest as it stands.
+bool Same(JsonNode? a, JsonNode? b)
+{
+    if (a is null || b is null) return a is null && b is null;
+    if (a is JsonObject x && b is JsonObject y)
+        return x.Count == y.Count && x.All(p => y.ContainsKey(p.Key) && Same(p.Value, y[p.Key]));
+    if (a is JsonArray i && b is JsonArray j)
+        return i.Count == j.Count && i.Zip(j).All(p => Same(p.First, p.Second));
+    if (a is JsonValue u && b is JsonValue v && u.GetValueKind() == JsonValueKind.Number && v.GetValueKind() == JsonValueKind.Number)
+        return u.GetValue<double>() == v.GetValue<double>();
+    return JsonNode.DeepEquals(a, b);
+}
+
+Test("a number is the same number however it is written", () =>
+{
+    True(Same(JsonNode.Parse("-80"), JsonNode.Parse("-80.0")), "-80 and -80.0");
+    True(Same(JsonNode.Parse("""{"a":[1,{"b":2.0}]}"""), JsonNode.Parse("""{"a":[1.0,{"b":2}]}""")), "nested");
+    True(!Same(JsonNode.Parse("-80"), JsonNode.Parse("-81")), "but not a different number");
+    True(!Same(JsonNode.Parse("""{"a":1}"""), JsonNode.Parse("""{"a":1,"b":2}""")), "nor a missing key");
+    True(!Same(JsonNode.Parse("\"1\""), JsonNode.Parse("1")), "nor a string for a number");
+});
+
 Test("reads and writes the test vectors", () =>
 {
     var files = Directory.GetFiles(dir, "*.json");
@@ -23,8 +49,8 @@ Test("reads and writes the test vectors", () =>
     {
         var doc = Doc.Read(File.ReadAllText(Path.ChangeExtension(f, ".txt")));
         var want = JsonNode.Parse(File.ReadAllText(f));
-        True(JsonNode.DeepEquals(JsonNode.Parse(doc.ToJson()), want), $"{Path.GetFileName(f)} reads as\n{doc.ToJson()}");
-        True(JsonNode.DeepEquals(JsonNode.Parse(Doc.Read(doc.Code()).ToJson()), want), $"{Path.GetFileName(f)} written and read again");
+        True(Same(JsonNode.Parse(doc.ToJson()), want), $"{Path.GetFileName(f)} reads as\n{doc.ToJson()}");
+        True(Same(JsonNode.Parse(Doc.Read(doc.Code()).ToJson()), want), $"{Path.GetFileName(f)} written and read again");
     }
 });
 

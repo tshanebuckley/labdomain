@@ -7,7 +7,8 @@ fn vectors() -> Vec<(String, String, serde_json::Value)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-vectors");
     let mut out = vec![];
     for f in std::fs::read_dir(dir).expect("run this from the labdomain repository").flatten().map(|f| f.path()) {
-        if f.extension().is_some_and(|e| e == "json") {
+        // A .json with no .txt beside it is some other fixture, not a document vector.
+        if f.extension().is_some_and(|e| e == "json") && f.with_extension("txt").exists() {
             let code = std::fs::read_to_string(f.with_extension("txt")).unwrap();
             let json = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
             out.push((f.file_name().unwrap().to_string_lossy().into(), code, json));
@@ -73,4 +74,19 @@ fn says_what_is_wrong() {
     };
     let huge = Item { code: "SL-1".into(), label: (0..6000).map(|_| next()).collect(), ..Default::default() };
     assert!(Doc::labels("t", "", vec![huge]).codes().unwrap_err().0.contains("SL-1"));
+}
+
+/// The name of a message carrying one of these documents lives here, so that programs which share
+/// this vocabulary agree on it without agreeing anything with each other. Every binding must say the
+/// same thing, or that agreement is only a hope; `test-vectors/link.json` is what they are all checked
+/// against, this one included.
+#[test]
+fn every_binding_names_a_carried_document_alike() {
+    let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-vectors/link.json"))
+        .expect("test-vectors/link.json");
+    let want: serde_json::Value = serde_json::from_str(&text).expect("it is JSON");
+    assert_eq!(want["kind"], labdomain::LINK_KIND);
+    assert_eq!(want["field"], labdomain::LINK_FIELD);
+    // It names the document, not the link: nothing here knows what carries it.
+    assert!(labdomain::LINK_KIND.starts_with("labdomain."), "{}", labdomain::LINK_KIND);
 }

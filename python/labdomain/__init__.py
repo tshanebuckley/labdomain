@@ -12,10 +12,21 @@ import json
 import zlib
 from typing import Any
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 VERSION = 1  # of the vocabulary
 PREFIX = "LABDOMAIN1:"
 MAX_DOC = 256 * 1024
+
+#: What a program calls a message carrying one of these documents, when it sends it over a link that
+#: names what it carries (lablink's ``kind``, say). It is here, in the vocabulary all of them already
+#: share, because it is the name of *this* thing: a labdomain document. A sender and a receiver that
+#: both use labdomain therefore agree on it without agreeing anything with each other, and nothing in
+#: labdomain knows or needs the link it travels over.
+LINK_KIND = "labdomain.document"
+
+#: The one field that carries the document, as :func:`code`. A link's field values may be scalars
+#: only, and a document is not one, so what travels is its compact code.
+LINK_FIELD = "document"
 _ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 
 

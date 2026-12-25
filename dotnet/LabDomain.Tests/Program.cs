@@ -32,6 +32,17 @@ bool Same(JsonNode? a, JsonNode? b)
     return JsonNode.DeepEquals(a, b);
 }
 
+Test("a carried document is named alike in every binding", () =>
+{
+    // The name lives in labdomain so that programs sharing this vocabulary agree on it without agreeing
+    // anything with each other. test-vectors/link.json is what every binding is checked against.
+    var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "test-vectors", "link.json"));
+    var want = JsonNode.Parse(text)!;
+    True((string?)want["kind"] == Doc.LinkKind, $"kind: {want["kind"]} vs {Doc.LinkKind}");
+    True((string?)want["field"] == Doc.LinkField, $"field: {want["field"]} vs {Doc.LinkField}");
+    True(Doc.LinkKind.StartsWith("labdomain."), "it names the document, not the link");
+});
+
 Test("a number is the same number however it is written", () =>
 {
     True(Same(JsonNode.Parse("-80"), JsonNode.Parse("-80.0")), "-80 and -80.0");
@@ -43,7 +54,8 @@ Test("a number is the same number however it is written", () =>
 
 Test("reads and writes the test vectors", () =>
 {
-    var files = Directory.GetFiles(dir, "*.json");
+    // A .json with no .txt beside it is some other fixture, not a document vector.
+    var files = Directory.GetFiles(dir, "*.json").Where(f => File.Exists(Path.ChangeExtension(f, ".txt"))).ToArray();
     True(files.Length >= 2, "no vectors");
     foreach (var f in files)
     {

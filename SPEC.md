@@ -56,10 +56,29 @@ A reader refuses a document of more than 256 KiB.
 A code is shown at error correction L: a screen has no scratches. It should have at most 1800 characters (QR version 25, 117 cells a side). A
 longer job is split between items into parts. An item that is longer by itself has a part of its own, up to 4296 characters (version 40).
 
-## 4. What it does not do
+## 4. Sending one over a link
+
+A link that names what it carries is told this:
+
+| | |
+| --- | --- |
+| kind | `labdomain.document` |
+| field | `document`, holding the code of section 3 |
+
+Those two names are part of this vocabulary (`LINK_KIND` and `LINK_FIELD`; `Doc.LinkKind` and `Doc.LinkField` in .NET), not of any
+link, and every binding is checked against `test-vectors/link.json`. They are here so that a sender and a receiver agree on them by both
+using labdomain, rather than by agreeing anything with each other: neither has to be told what the other calls a document, and neither
+labdomain nor the link learns about the other. A link whose field values may be scalars only — lablink's are — is why the document
+travels as its code and not as itself.
+
+A receiver lists the kinds it accepts, so a sender offers this one and falls back to whatever else it can send. Nothing obliges a program
+to use these names; they are what a program that has nothing better to go on should use.
+
+## 5. What it does not do
 
 A code on a screen can be read by anyone who sees it: nothing here is encrypted. For a private link between a phone and a computer there is
-[lablink](https://github.com/tshanebuckley/lablink); a labdomain document can go over it as a message like any other text.
+[lablink](https://github.com/tshanebuckley/lablink); a labdomain document can go over it as a message like any other text, under the names
+in section 4.
 
 ## Repositories
 

@@ -1,0 +1,5 @@
+{
+  "_": "What a message carrying a labdomain document is called, and the one field it travels in. Here so that every binding of labdomain says the same thing, and so that a sender and a receiver agree by both using labdomain rather than by agreeing with each other.",
+  "kind": "labdomain.document",
+  "field": "document"
+}

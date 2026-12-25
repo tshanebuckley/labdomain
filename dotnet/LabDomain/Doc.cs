@@ -21,6 +21,21 @@ public sealed class Doc
     /// <summary>The largest document that is read, in bytes.</summary>
     public const int MaxDoc = 256 * 1024;
 
+    /// <summary>
+    /// What a program calls a message carrying one of these documents, when it sends it over a link that names what
+    /// it carries (lablink's <c>kind</c>, say). It is here, in the vocabulary all of them already share, because it
+    /// is the name of <i>this</i> thing: a labdomain document. A sender and a receiver that both use labdomain
+    /// therefore agree on it without agreeing anything with each other, and nothing in labdomain knows or needs the
+    /// link it travels over.
+    /// </summary>
+    public const string LinkKind = "labdomain.document";
+
+    /// <summary>
+    /// The one field that carries the document, as <see cref="Code"/>. A link's field values may be scalars only,
+    /// and a document is not one, so what travels is its compact code.
+    /// </summary>
+    public const string LinkField = "document";
+
     [JsonPropertyName("lab")] public int Lab { get; set; } = Version;
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("from")] public string? From { get; set; }

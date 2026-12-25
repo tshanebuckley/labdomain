@@ -35,8 +35,11 @@ jobs:
         include:
           - { rid: linux-x64, on: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: liblabdomain.so }
           - { rid: win-x64, on: windows-latest, target: x86_64-pc-windows-msvc, file: labdomain.dll }
-          # Both Mac libraries on one runner: see the second build step.
-          - { rid: osx-arm64, on: macos-latest, target: aarch64-apple-darwin, file: liblabdomain.dylib, also: x86_64-apple-darwin, also_rid: osx-x64 }
+          # Both Mac libraries on one runner: see the second build step. The label is pinned rather than
+          # macos-latest because the pools are separate, and over Christmas 2026 macos-latest handed out no
+          # runner at all for six attempts across two days, each giving up after the full fifteen minutes,
+          # on a job that takes under two when it starts.
+          - { rid: osx-arm64, on: macos-15, target: aarch64-apple-darwin, file: liblabdomain.dylib, also: x86_64-apple-darwin, also_rid: osx-x64 }
           - { rid: android-arm64, on: ubuntu-latest, target: aarch64-linux-android, file: liblabdomain.so, abi: arm64-v8a }
           - { rid: android-x64, on: ubuntu-latest, target: x86_64-linux-android, file: liblabdomain.so, abi: x86_64 }
     runs-on: ${{ matrix.on }}

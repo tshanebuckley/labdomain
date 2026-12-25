@@ -35,16 +35,22 @@ jobs:
         include:
           - { rid: linux-x64, on: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: liblabdomain.so }
           - { rid: win-x64, on: windows-latest, target: x86_64-pc-windows-msvc, file: labdomain.dll }
-          - { rid: osx-arm64, on: macos-latest, target: aarch64-apple-darwin, file: liblabdomain.dylib }
-          - { rid: osx-x64, on: macos-latest, target: x86_64-apple-darwin, file: liblabdomain.dylib }
+          # Both Mac libraries on one runner: see the second build step.
+          - { rid: osx-arm64, on: macos-latest, target: aarch64-apple-darwin, file: liblabdomain.dylib, also: x86_64-apple-darwin, also_rid: osx-x64 }
           - { rid: android-arm64, on: ubuntu-latest, target: aarch64-linux-android, file: liblabdomain.so, abi: arm64-v8a }
           - { rid: android-x64, on: ubuntu-latest, target: x86_64-linux-android, file: liblabdomain.so, abi: x86_64 }
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }} ${{ matrix.also }}
       - if: ${{ !matrix.abi }}
         run: cargo build --release -p labdomain-ffi --target ${{ matrix.target }}
+        working-directory: rust
+      # A macos-latest runner is arm64 and its Xcode carries the Intel SDK too, so the Intel library is
+      # built on the same runner rather than asking for a second one. Mac runners are the scarcest GitHub
+      # has: asking for two of them is how a release came to wait three attempts for its last job.
+      - if: ${{ matrix.also }}
+        run: cargo build --release -p labdomain-ffi --target ${{ matrix.also }}
         working-directory: rust
       # (16 KB pages: Google Play asks for them.)
       - if: ${{ matrix.abi }}
@@ -57,6 +63,12 @@ jobs:
         with:
           name: ${{ matrix.rid }}
           path: rust/target/${{ matrix.target }}/release/${{ matrix.file }}
+          if-no-files-found: error
+      - if: ${{ matrix.also }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.also_rid }}
+          path: rust/target/${{ matrix.also }}/release/${{ matrix.file }}
           if-no-files-found: error
 
   pack:

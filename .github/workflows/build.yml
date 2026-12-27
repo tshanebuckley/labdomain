@@ -33,7 +33,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - { rid: linux-x64, on: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: liblabdomain.so }
+          # glibc: the oldest this library is built to ask for. See the zig build step below.
+          - { rid: linux-x64, on: ubuntu-22.04, target: x86_64-unknown-linux-gnu, file: liblabdomain.so, glibc: "2.17" }
           - { rid: win-x64, on: windows-latest, target: x86_64-pc-windows-msvc, file: labdomain.dll }
           # Both Mac libraries on one runner: see the second build step. The label is pinned rather than
           # macos-latest because the pools are separate, and over Christmas 2026 macos-latest handed out no
@@ -46,9 +47,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }} ${{ matrix.also }}
-      - if: ${{ !matrix.abi }}
+      - if: ${{ !matrix.abi && !matrix.glibc }}
         run: cargo build --release -p labdomain-ffi --target ${{ matrix.target }}
         working-directory: rust
+      # A library linked against the runner's own glibc demands that glibc of everyone who uses it. Built
+      # plainly on ubuntu-22.04 this one asked for 2.34, which is newer than most long-term releases and
+      # newer than the floor pixi assumes, so an app that depended on it could not resolve at all. zig
+      # links against an older glibc from this same runner, which is how the library comes to ask no more
+      # than lablink's does. The step after this one refuses the build if it ever asks for more again.
+      - if: ${{ matrix.glibc }}
+        run: pip install cargo-zigbuild ziglang
+      - if: ${{ matrix.glibc }}
+        run: cargo zigbuild --release -p labdomain-ffi --target ${{ matrix.target }}.${{ matrix.glibc }}
+        working-directory: rust
+      - if: ${{ matrix.glibc }}
+        name: It asks for no newer glibc than it says
+        run: |
+          so="rust/target/${{ matrix.target }}/release/${{ matrix.file }}"
+          want="GLIBC_${{ matrix.glibc }}"
+          worst=$(objdump -T "$so" | grep -oE 'GLIBC_[0-9.]+' | sort -V -u | tail -1)
+          echo "$so asks for at most $worst; it says $want"
+          test "$(printf '%s\n%s\n' "$worst" "$want" | sort -V | tail -1)" = "$want" \
+            || { echo "::error::it asks for $worst, which is newer than the $want it is tagged with"; exit 1; }
       # A macos-latest runner is arm64 and its Xcode carries the Intel SDK too, so the Intel library is
       # built on the same runner rather than asking for a second one. Mac runners are the scarcest GitHub
       # has: asking for two of them is how a release came to wait three attempts for its last job.
@@ -89,7 +109,9 @@ jobs:
           dotnet pack dotnet/LabDomain -c Release -o dist
           dotnet pack dotnet/LabDomain.GitHub -c Release -o dist
           pip install build wheel
-          for x in linux-x64:manylinux_2_35_x86_64 win-x64:win_amd64 osx-arm64:macosx_11_0_arm64 osx-x64:macosx_10_12_x86_64; do
+          # The Linux tag says glibc 2.17, which the native job built for and checked; the older spelling
+          # is there beside it for pip versions that do not read the newer one, as lablink's wheel has.
+          for x in linux-x64:manylinux2014_x86_64.manylinux_2_17_x86_64 win-x64:win_amd64 osx-arm64:macosx_11_0_arm64 osx-x64:macosx_10_12_x86_64; do
             rm -rf python/labdomain/native && cp -r "dotnet/LabDomain.GitHub/native/${x%%:*}" python/labdomain/native
             python -m build --wheel --outdir wheels python
             python -m wheel tags --platform-tag "${x##*:}" --remove wheels/*-none-any.whl

@@ -7,15 +7,29 @@
 #nullable enable
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace LabDomain;
 
-/// <summary>Whether one answer covers everything being made, or each thing gets its own.</summary>
-public static class Multiplicity
+/// <summary>Whether each value makes its own labels, or one value covers the batch.</summary>
+public static class ConditionKinds
 {
-    public const string Batch = "batch";
-    public const string Every = "every";
+    /// <summary>A list of values; every value produces its own labels.</summary>
+    public const string Set = "set";
+    /// <summary>One value for the whole batch.</summary>
+    public const string Single = "single";
+}
+
+/// <summary>How a condition with no fields is answered.</summary>
+public static class ConditionInputs
+{
+    /// <summary>Typed; options are offered as suggestions.</summary>
+    public const string Text = "text";
+    /// <summary>Picked from the options; typed only if allowCustom.</summary>
+    public const string Dropdown = "dropdown";
+    /// <summary>A number, printed with its prefix.</summary>
+    public const string Number = "number";
 }
 
 /// <summary>What a field asks for.</summary>
@@ -35,82 +49,109 @@ public sealed partial class Condition
     /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
+    /// <summary>The version of this condition's own shape.</summary>
+    [JsonPropertyName("schemaVersion")] public uint SchemaVersion { get; set; } = 1;
     /// <summary>What programs call it: medium.</summary>
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     /// <summary>What people call it.</summary>
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     /// <summary>A sentence for whoever fills it in.</summary>
-    [JsonPropertyName("about")] public string About { get; set; } = "";
-    /// <summary>One value for a whole batch, or a value each.</summary>
-    [JsonPropertyName("each")] public string Each { get; set; } = Multiplicity.Batch;
-    /// <summary>What it asks. Empty: it asks one unnamed question, which the condition itself describes.</summary>
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    /// <summary>Whether each value makes its own labels.</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = ConditionKinds.Set;
+    /// <summary>With no fields: how the one value is answered.</summary>
+    [JsonPropertyName("input")] public string Input { get; set; } = ConditionInputs.Dropdown;
+    /// <summary>With no fields: what there is to pick.</summary>
+    [JsonPropertyName("options")] public List<Choice> Options { get; set; } = [];
+    /// <summary>With no fields: may a value be typed that is not among the options?</summary>
+    [JsonPropertyName("allowCustom")] public bool AllowCustom { get; set; } = true;
+    /// <summary>What it starts as: a list for a set, a string for a single.</summary>
+    [JsonPropertyName("default")] public JsonNode? Default { get; set; }
+    /// <summary>With no fields: the most characters allowed.</summary>
+    [JsonPropertyName("maxLength")] public int? MaxLength { get; set; }
+    /// <summary>Printed before the value on a label: d makes d45.</summary>
+    [JsonPropertyName("prefix")] public string? Prefix { get; set; }
+    /// <summary>Printed before it where there is room, as in a QR code. Unset: whatever prefix is.</summary>
+    [JsonPropertyName("detailPrefix")] public string? DetailPrefix { get; set; }
+    /// <summary>Must it be answered? A set needs at least one value.</summary>
+    [JsonPropertyName("required")] public bool Required { get; set; } = true;
+    /// <summary>What it asks. Empty: it asks the one question described above.</summary>
     [JsonPropertyName("fields")] public List<Field> Fields { get; set; } = [];
-    /// <summary>The version of this condition's own shape, counting from 1.</summary>
-    [JsonPropertyName("since")] public int? Since { get; set; }
+    /// <summary>How a record prints: {target}-{color}. Unset: its values joined by spaces.</summary>
+    [JsonPropertyName("format")] public string? Format { get; set; }
+    /// <summary>The fuller form used in a QR code. Unset: whatever format is.</summary>
+    [JsonPropertyName("detailFormat")] public string? DetailFormat { get; set; }
+    /// <summary>What goes between records when several print together.</summary>
+    [JsonPropertyName("joiner")] public string Joiner { get; set; } = ", ";
+    /// <summary>Most values a set may hold.</summary>
+    [JsonPropertyName("maxItems")] public int? MaxItems { get; set; }
+    /// <summary>Where it comes in the list of conditions that can be applied.</summary>
+    [JsonPropertyName("order")] public long Order { get; set; }
+    /// <summary>Applying it ends the one before, as a medium replaces a medium.</summary>
+    [JsonPropertyName("replaces")] public bool Replaces { get; set; }
 }
 
-/// <summary>One question.</summary>
+/// <summary>One question of a condition that asks several.</summary>
 public sealed partial class Field
 {
     /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
-    /// <summary>What programs call it: microscope.</summary>
+    /// <summary>What programs call it: target.</summary>
     [JsonPropertyName("key")] public string Key { get; set; } = "";
     /// <summary>What people call it. Unset: the key, tidied.</summary>
     [JsonPropertyName("label")] public string? Label { get; set; }
-    [JsonPropertyName("kind")] public string Kind { get; set; } = FieldKinds.Text;
+    /// <summary>What it asks for.</summary>
+    [JsonPropertyName("type")] public string Type { get; set; } = FieldKinds.Text;
     /// <summary>The grey line under it.</summary>
-    [JsonPropertyName("about")] public string About { get; set; } = "";
-    /// <summary>For a dropdown: what there is to pick.</summary>
+    [JsonPropertyName("placeholder")] public string? Placeholder { get; set; }
+    /// <summary>What there is to pick, or suggestions for a text field.</summary>
     [JsonPropertyName("options")] public List<Choice> Options { get; set; } = [];
     /// <summary>May a value be typed that is not among the options?</summary>
-    [JsonPropertyName("open")] public bool Open { get; set; } = true;
+    [JsonPropertyName("allowCustom")] public bool AllowCustom { get; set; } = true;
     /// <summary>Must it be answered?</summary>
-    [JsonPropertyName("needed")] public bool Needed { get; set; }
+    [JsonPropertyName("required")] public bool Required { get; set; }
     /// <summary>The most characters allowed.</summary>
-    [JsonPropertyName("longest")] public int? Longest { get; set; }
-    /// <summary>Printed before the value on a label: d makes d45.</summary>
-    [JsonPropertyName("before")] public string? BeforeShort { get; set; }
-    /// <summary>Printed before it where there is room, as in a QR code. Unset: whatever before is.</summary>
-    [JsonPropertyName("before_detail")] public string? BeforeFull { get; set; }
-    /// <summary>What people call it where there is room for more.</summary>
-    [JsonPropertyName("label_detail")] public string? LabelDetail { get; set; }
-    /// <summary>What the number is in.</summary>
+    [JsonPropertyName("maxLength")] public int? MaxLength { get; set; }
+    /// <summary>Printed before the value on a label: 1: makes 1:500.</summary>
+    [JsonPropertyName("prefix")] public string? Prefix { get; set; }
+    /// <summary>Printed before it in a QR code. Unset: whatever prefix is.</summary>
+    [JsonPropertyName("detailPrefix")] public string? DetailPrefix { get; set; }
+    /// <summary>How it is tagged in a QR code. Unset: its label. Empty: the value alone.</summary>
+    [JsonPropertyName("detailLabel")] public string? DetailLabel { get; set; }
+    /// <summary>What the number is in. The first is the default; the chosen one is stored under <key>_unit.</summary>
     [JsonPropertyName("units")] public List<Choice> Units { get; set; } = [];
     /// <summary>What goes between a number and its unit.</summary>
-    [JsonPropertyName("unit_apart")] public string UnitApart { get; set; } = "";
+    [JsonPropertyName("unitSeparator")] public string UnitSeparator { get; set; } = "";
+    /// <summary>Dates: how it prints on a label. A QR code always uses yyyy-MM-dd.</summary>
+    [JsonPropertyName("format")] public string? Format { get; set; }
     /// <summary>Must each value differ from the others?</summary>
-    [JsonPropertyName("once")] public bool Once { get; set; }
-    /// <summary>items: the condition each record follows.</summary>
-    [JsonPropertyName("of")] public string? Of { get; set; }
-    /// <summary>items: how many records are allowed.</summary>
-    [JsonPropertyName("fewest")] public int? Fewest { get; set; }
-    [JsonPropertyName("most")] public int? Most { get; set; }
+    [JsonPropertyName("unique")] public bool Unique { get; set; }
+    /// <summary>items: the id of the condition each record follows.</summary>
+    [JsonPropertyName("condition")] public string? Condition { get; set; }
+    /// <summary>items: fewest records allowed.</summary>
+    [JsonPropertyName("minItems")] public uint MinItems { get; set; }
+    /// <summary>items: most records allowed.</summary>
+    [JsonPropertyName("maxItems")] public int? MaxItems { get; set; }
     /// <summary>What it starts as. A date may say today.</summary>
-    [JsonPropertyName("start")] public string? Start { get; set; }
+    [JsonPropertyName("default")] public string? Default { get; set; }
 }
 
 /// <summary>One of the things there is to pick.</summary>
+[JsonConverter(typeof(ChoiceConverter))]
 public sealed partial class Choice
 {
-    /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>
-    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
-
     [JsonPropertyName("value")] public string Value { get; set; } = "";
     /// <summary>For a label with no room for the whole of it.</summary>
     [JsonPropertyName("short")] public string? Short { get; set; }
 }
 
-/// <summary>A file of conditions: what one program asks, for another to render.</summary>
+/// <summary>Several conditions carried together, for one program to hand to another.</summary>
 public sealed partial class Sheet
 {
-    /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>
-    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
-
     /// <summary>The version of this vocabulary. A reader refuses a higher one.</summary>
     [JsonPropertyName("lab")] public uint Lab { get; set; }
-    /// <summary>What it asks for: conditions.</summary>
+    /// <summary>What it carries: conditions.</summary>
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     /// <summary>The program that wrote it.</summary>
     [JsonPropertyName("from")] public string From { get; set; } = "";

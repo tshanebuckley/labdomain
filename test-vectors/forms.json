@@ -2,48 +2,138 @@
   "lab": 1,
   "kind": "conditions",
   "from": "labdomain spec",
-  "name": "Every kind of question, for the bindings to agree on",
+  "name": "Real conditions, as a lab's own files write them",
   "conditions": [
     {
+      "schemaVersion": 1,
       "id": "medium",
       "name": "Medium",
-      "about": "What the cells are sitting in, and what went into it.",
+      "description": "The medium the culture is in. Applying a new one ends the one before it (replaces).",
+      "kind": "single",
+      "input": "text",
+      "replaces": true,
       "fields": [
-        { "key": "name", "kind": "dropdown", "needed": true,
+        {
+          "key": "name",
+          "label": "Medium",
+          "type": "dropdown",
+          "allowCustom": true,
+          "required": true,
           "options": [
-            { "value": "Neural maintenance medium", "short": "NMM" },
-            { "value": "mTeSR Plus", "short": "mT+" }
-          ] },
-        { "key": "supplements", "kind": "text" },
-        { "key": "volume", "kind": "number", "units": [{ "value": "mL" }, { "value": "µL" }], "unit_apart": " " },
-        { "key": "changed_on", "kind": "date", "start": "today" },
-        { "key": "additions", "kind": "items", "of": "agent", "fewest": 0, "most": 8 }
-      ]
+            "mTeSR Plus",
+            {
+              "value": "Neural induction medium",
+              "short": "NIM"
+            },
+            {
+              "value": "Neural maintenance medium",
+              "short": "NMM"
+            },
+            {
+              "value": "Organoid differentiation medium",
+              "short": "ODM"
+            },
+            "DMEM + 10% FBS",
+            "DMEM + 2% FBS"
+          ],
+          "announce": "loudly"
+        },
+        {
+          "key": "supplements",
+          "label": "Supplements",
+          "type": "text",
+          "placeholder": "e.g. BDNF 20 ng/mL"
+        }
+      ],
+      "format": "{name|short}",
+      "detailFormat": "{name} {supplements}",
+      "sideways": true
     },
     {
+      "schemaVersion": 1,
       "id": "agent",
       "name": "Agent",
-      "each": "every",
+      "description": "One compound, antiviral, cytokine or other agent and its concentration. Used inside Treatment.",
+      "kind": "set",
+      "input": "text",
       "fields": [
-        { "key": "name", "kind": "text", "needed": true, "once": true },
-        { "key": "conc", "kind": "number", "before": "c", "before_detail": "at ",
-          "units": [{ "value": "µM" }, { "value": "ng/mL" }] }
-      ]
+        {
+          "key": "name",
+          "label": "Agent",
+          "type": "dropdown",
+          "allowCustom": true,
+          "required": true,
+          "maxLength": 12,
+          "options": [
+            "5BVdU",
+            "IFN-alpha",
+            "IFN-beta",
+            "IFN-gamma",
+            "Remdesivir",
+            "Sofosbuvir",
+            "Ganciclovir",
+            "Acyclovir",
+            "DMSO"
+          ]
+        },
+        {
+          "key": "conc",
+          "label": "Concentration",
+          "type": "number",
+          "maxLength": 8,
+          "placeholder": "10",
+          "units": [
+            {
+              "value": "µM",
+              "short": "µM"
+            },
+            {
+              "value": "nM",
+              "short": "nM"
+            },
+            {
+              "value": "mM",
+              "short": "mM"
+            },
+            {
+              "value": "ng/mL",
+              "short": "ng/mL"
+            },
+            {
+              "value": "µg/mL",
+              "short": "µg/mL"
+            },
+            {
+              "value": "U/mL",
+              "short": "U/mL"
+            }
+          ]
+        }
+      ],
+      "format": "{name} {conc}",
+      "detailFormat": "{name} {conc}",
+      "joiner": "+"
     },
     {
+      "schemaVersion": 1,
       "id": "organoid_age",
-      "name": "Age",
-      "fields": [
-        { "key": "days", "kind": "number", "before": "d", "label_detail": "Age in days", "longest": 4 }
-      ]
-    },
-    {
-      "id": "cell_line",
-      "name": "Cell line",
-      "fields": [
-        { "key": "line", "kind": "dropdown", "open": false,
-          "options": [{ "value": "H9" }, { "value": "KOLF2.1J", "short": "K2" }] }
-      ]
+      "name": "Organoid age",
+      "description": "Days in culture. Type the number: it prints as d45 on the label and as \"day 45\" in the QR code.",
+      "kind": "single",
+      "input": "number",
+      "options": [
+        "30",
+        "45",
+        "60",
+        "90",
+        "120",
+        "150"
+      ],
+      "default": "",
+      "maxLength": 4,
+      "required": true,
+      "prefix": "d",
+      "detailPrefix": "day "
     }
   ]
 }

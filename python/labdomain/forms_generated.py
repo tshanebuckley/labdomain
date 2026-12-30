@@ -11,39 +11,57 @@ from __future__ import annotations
 
 from typing import Any
 
-#: What a each may be. The first is what it means unset.
-EACH_VALUES: tuple[str, ...] = ("batch", "every")
+#: What `kind` may be. "set" is what it means unset.
+CONDITIONKIND_VALUES: tuple[str, ...] = ("set", "single")
 
-#: What a kind may be. The first is what it means unset.
-KIND_VALUES: tuple[str, ...] = ("text", "dropdown", "number", "date", "items")
+#: What `input` may be. "dropdown" is what it means unset.
+CONDITIONINPUT_VALUES: tuple[str, ...] = ("text", "dropdown", "number")
+
+#: What `type` may be. "text" is what it means unset.
+FIELDKIND_VALUES: tuple[str, ...] = ("text", "dropdown", "number", "date", "items")
 
 #: What a condition means where it says nothing.
 UNSAID_CONDITION: dict[str, Any] = {
-    "about": "",
-    "each": "batch",
+    "schemaVersion": 1,
+    "description": "",
+    "kind": "set",
+    "input": "dropdown",
+    "options": [],
+    "allowCustom": True,
+    "default": None,
+    "maxLength": None,
+    "prefix": None,
+    "detailPrefix": None,
+    "required": True,
     "fields": [],
-    "since": None,
+    "format": None,
+    "detailFormat": None,
+    "joiner": ', ',
+    "maxItems": None,
+    "order": 0,
+    "replaces": False,
 }
 
 #: What a field means where it says nothing.
 UNSAID_FIELD: dict[str, Any] = {
     "label": None,
-    "kind": "text",
-    "about": "",
+    "type": "text",
+    "placeholder": None,
     "options": [],
-    "open": True,
-    "needed": False,
-    "longest": None,
-    "before": None,
-    "before_detail": None,
-    "label_detail": None,
+    "allowCustom": True,
+    "required": False,
+    "maxLength": None,
+    "prefix": None,
+    "detailPrefix": None,
+    "detailLabel": None,
     "units": [],
-    "unit_apart": "",
-    "once": False,
-    "of": None,
-    "fewest": None,
-    "most": None,
-    "start": None,
+    "unitSeparator": "",
+    "format": None,
+    "unique": False,
+    "condition": None,
+    "minItems": 0,
+    "maxItems": None,
+    "default": None,
 }
 
 #: What a choice means where it says nothing.

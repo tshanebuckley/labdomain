@@ -1,38 +1,59 @@
 {
   "lab": 1,
   "kind": "schema",
-  "name": "The form vocabulary",
+  "name": "The condition vocabulary",
   "about": [
-    "What a program asks a person, so that a form written in one is rendered by another.",
+    "What a program asks a person, so that a condition written in one is rendered by another.",
     "",
-    "This file is the source. rust/src/forms/generated.rs, python/labdomain/forms_generated.py and",
-    "dotnet/LabDomain/Forms.Generated.cs are written from it by tools/generate.py and are not edited",
-    "by hand; CI regenerates them and fails if they differ. What the generator does not write --",
-    "what a field is called, what goes before a value, and the line-per-field form the test vectors",
-    "check -- stays hand-written beside it in each language, because each says it in its own idiom.",
+    "These are the names labs' own files already use. labtrack and LabelForge each arrived at this",
+    "model separately and almost identically, and they agreed on the spelling too: allowCustom,",
+    "maxLength, detailPrefix and the rest appear verbatim in both. An earlier draft of this file",
+    "renamed all of them, which threw away the one thing that agreement was worth -- that every",
+    "conditions/*.json already in a lab is a document of this contract, with nothing to convert.",
     "",
-    "Answer and Answers are hand-written too, deliberately. An answer is a string, a number, or a",
-    "list of further answers, with no field list of its own, so there is nothing in it to drift; a",
-    "generator for recursive untagged unions in three languages would be the most machinery for the",
-    "least protection."
+    "So this section is camelCase while the rest of labdomain is snake_case. That is deliberate: it",
+    "describes files that exist in the wild, written by LabelForge since before this contract did,",
+    "and renaming them would orphan every lab's modules to no one's benefit.",
+    "",
+    "rust/src/forms/generated.rs, python/labdomain/forms_generated.py and",
+    "dotnet/LabDomain/Forms.Generated.cs are written from this by tools/generate.py and are not edited",
+    "by hand; CI regenerates them and fails if they differ. What the generator does not write -- what",
+    "a field is called, what goes before a value, and the line-per-field form the test vectors check --",
+    "stays hand-written beside it in each language.",
+    "",
+    "Answers and Answer are hand-written too. An answer is a string, a number, or a list of further",
+    "answers, with no field list of its own, so there is nothing in it to drift."
   ],
   "enums": [
     {
-      "name": "Each",
-      "default": "batch",
+      "name": "ConditionKind",
+      "json": "kind",
+      "default": "set",
       "about": [
-        "Whether one answer covers everything being made, or each thing gets its own.",
+        "Whether each value makes its own labels, or one value covers the batch.",
         "",
-        "`Every` is what multiplies a batch: six wells and four treatments is twenty-four labels.",
-        "labtrack had no word for this and LabelForge could not do without it."
+        "`set` is what multiplies a batch: six wells and four treatments is twenty-four labels. labtrack",
+        "had no word for this and LabelForge could not do without it."
       ],
       "values": [
-        { "name": "Batch", "json": "batch" },
-        { "name": "Every", "json": "every" }
+        { "name": "Set", "json": "set", "about": "A list of values; every value produces its own labels." },
+        { "name": "Single", "json": "single", "about": "One value for the whole batch." }
       ]
     },
     {
-      "name": "Kind",
+      "name": "ConditionInput",
+      "json": "input",
+      "default": "dropdown",
+      "about": ["How a condition with no fields is answered."],
+      "values": [
+        { "name": "Text", "json": "text", "about": "Typed; options are offered as suggestions." },
+        { "name": "Dropdown", "json": "dropdown", "about": "Picked from the options; typed only if allowCustom." },
+        { "name": "Number", "json": "number", "about": "A number, printed with its prefix." }
+      ]
+    },
+    {
+      "name": "FieldKind",
+      "json": "type",
       "default": "text",
       "about": ["What a field asks for."],
       "values": [
@@ -47,43 +68,74 @@
   "types": [
     {
       "name": "Condition",
-      "about": ["Something a lab records about what it is working with: a medium, a stain, an age."],
+      "extra": true,
+      "about": [
+        "Something a lab records about what it is working with: a medium, a stain, an age.",
+        "",
+        "A condition with no fields asks one question, and describes it here: `input`, `options`,",
+        "`allowCustom`, `maxLength`, `prefix` and `default` are that question. organoid_age is one, and",
+        "so is every other single-value condition, which is why they are not optional extras."
+      ],
       "fields": [
+        { "name": "schemaVersion", "type": "count", "default": 1, "about": "The version of this condition's own shape." },
         { "name": "id", "type": "text", "required": true, "about": "What programs call it: `medium`." },
         { "name": "name", "type": "text", "required": true, "about": "What people call it." },
-        { "name": "about", "type": "text", "about": "A sentence for whoever fills it in." },
-        { "name": "each", "type": "Each", "about": "One value for a whole batch, or a value each." },
-        { "name": "fields", "type": "[Field]", "about": "What it asks. Empty: it asks one unnamed question, which the condition itself describes." },
-        { "name": "since", "type": "count?", "about": "The version of this condition's own shape, counting from 1." }
+        { "name": "description", "type": "text", "about": "A sentence for whoever fills it in." },
+        { "name": "kind", "type": "ConditionKind", "about": "Whether each value makes its own labels." },
+        { "name": "input", "type": "ConditionInput", "about": "With no fields: how the one value is answered." },
+        { "name": "options", "type": "[Choice]", "about": "With no fields: what there is to pick." },
+        { "name": "allowCustom", "type": "flag", "default": true, "about": "With no fields: may a value be typed that is not among the options?" },
+        { "name": "default", "type": "any?", "about": "What it starts as: a list for a set, a string for a single." },
+        { "name": "maxLength", "type": "count?", "about": "With no fields: the most characters allowed." },
+        { "name": "prefix", "type": "text?", "about": "Printed before the value on a label: `d` makes `d45`." },
+        { "name": "detailPrefix", "type": "text?", "about": "Printed before it where there is room, as in a QR code. Unset: whatever prefix is." },
+        { "name": "required", "type": "flag", "default": true, "about": "Must it be answered? A set needs at least one value." },
+        { "name": "fields", "type": "[Field]", "about": "What it asks. Empty: it asks the one question described above." },
+        { "name": "format", "type": "text?", "about": "How a record prints: `{target}-{color}`. Unset: its values joined by spaces." },
+        { "name": "detailFormat", "type": "text?", "about": "The fuller form used in a QR code. Unset: whatever format is." },
+        { "name": "joiner", "type": "text", "default": ", ", "about": "What goes between records when several print together." },
+        { "name": "maxItems", "type": "count?", "about": "Most values a set may hold." },
+        { "name": "order", "type": "int", "about": "Where it comes in the list of conditions that can be applied." },
+        { "name": "replaces", "type": "flag", "about": "Applying it ends the one before, as a medium replaces a medium." }
       ]
     },
     {
       "name": "Field",
-      "about": ["One question."],
+      "extra": true,
+      "about": ["One question of a condition that asks several."],
       "fields": [
-        { "name": "key", "type": "text", "required": true, "about": "What programs call it: `microscope`." },
+        { "name": "key", "type": "text", "required": true, "about": "What programs call it: `target`." },
         { "name": "label", "type": "text?", "about": "What people call it. Unset: the key, tidied." },
-        { "name": "kind", "type": "Kind", "required": true },
-        { "name": "about", "type": "text", "about": "The grey line under it." },
-        { "name": "options", "type": "[Choice]", "about": "For a dropdown: what there is to pick." },
-        { "name": "open", "type": "flag", "default": true, "about": "May a value be typed that is not among the options?" },
-        { "name": "needed", "type": "flag", "about": "Must it be answered?" },
-        { "name": "longest", "type": "count?", "about": "The most characters allowed." },
-        { "name": "before", "type": "text?", "cs": "BeforeShort", "about": "Printed before the value on a label: `d` makes `d45`." },
-        { "name": "before_detail", "type": "text?", "cs": "BeforeFull", "about": "Printed before it where there is room, as in a QR code. Unset: whatever `before` is." },
-        { "name": "label_detail", "type": "text?", "about": "What people call it where there is room for more." },
-        { "name": "units", "type": "[Choice]", "about": "What the number is in." },
-        { "name": "unit_apart", "type": "text", "about": "What goes between a number and its unit." },
-        { "name": "once", "type": "flag", "about": "Must each value differ from the others?" },
-        { "name": "of", "type": "text?", "about": "`items`: the condition each record follows." },
-        { "name": "fewest", "type": "count?", "about": "`items`: how many records are allowed." },
-        { "name": "most", "type": "count?" },
-        { "name": "start", "type": "text?", "about": "What it starts as. A date may say `today`." }
+        { "name": "type", "type": "FieldKind", "about": "What it asks for." },
+        { "name": "placeholder", "type": "text?", "about": "The grey line under it." },
+        { "name": "options", "type": "[Choice]", "about": "What there is to pick, or suggestions for a text field." },
+        { "name": "allowCustom", "type": "flag", "default": true, "about": "May a value be typed that is not among the options?" },
+        { "name": "required", "type": "flag", "about": "Must it be answered?" },
+        { "name": "maxLength", "type": "count?", "about": "The most characters allowed." },
+        { "name": "prefix", "type": "text?", "about": "Printed before the value on a label: `1:` makes `1:500`." },
+        { "name": "detailPrefix", "type": "text?", "about": "Printed before it in a QR code. Unset: whatever prefix is." },
+        { "name": "detailLabel", "type": "text?", "about": "How it is tagged in a QR code. Unset: its label. Empty: the value alone." },
+        { "name": "units", "type": "[Choice]", "about": "What the number is in. The first is the default; the chosen one is stored under `<key>_unit`." },
+        { "name": "unitSeparator", "type": "text", "about": "What goes between a number and its unit." },
+        { "name": "format", "type": "text?", "about": "Dates: how it prints on a label. A QR code always uses yyyy-MM-dd." },
+        { "name": "unique", "type": "flag", "about": "Must each value differ from the others?" },
+        { "name": "condition", "type": "text?", "about": "`items`: the id of the condition each record follows." },
+        { "name": "minItems", "type": "count", "about": "`items`: fewest records allowed." },
+        { "name": "maxItems", "type": "count?", "about": "`items`: most records allowed." },
+        { "name": "default", "type": "text?", "about": "What it starts as. A date may say `today`." }
       ]
     },
     {
       "name": "Choice",
-      "about": ["One of the things there is to pick."],
+      "codec": "hand",
+      "about": [
+        "One of the things there is to pick.",
+        "",
+        "Written either way in a lab's files: `\"SOX2\"` on its own, or `{\"value\": \"Vehicle\", \"short\": \"Veh\"}`",
+        "where a label has no room for the whole of it. It goes back out the way it came: a bare string",
+        "when there is no short form. Both bindings that had this already agreed on it, so the reading",
+        "and writing are hand-written beside the generated struct rather than derived."
+      ],
       "fields": [
         { "name": "value", "type": "text", "required": true },
         { "name": "short", "type": "text?", "about": "For a label with no room for the whole of it." }
@@ -91,10 +143,15 @@
     },
     {
       "name": "Sheet",
-      "about": ["A file of conditions: what one program asks, for another to render."],
+      "about": [
+        "Several conditions carried together, for one program to hand to another.",
+        "",
+        "A lab keeps one condition per file; this is how a set of them travels. Its own fields are",
+        "labdomain's document fields, not LabelForge's, because it is a document and not a module file."
+      ],
       "fields": [
         { "name": "lab", "type": "count", "required": true, "about": "The version of this vocabulary. A reader refuses a higher one." },
-        { "name": "kind", "type": "text", "required": true, "about": "What it asks for: `conditions`." },
+        { "name": "kind", "type": "text", "required": true, "about": "What it carries: `conditions`." },
         { "name": "from", "type": "text", "about": "The program that wrote it." },
         { "name": "name", "type": "text", "about": "For people." },
         { "name": "conditions", "type": "[Condition]", "required": true }

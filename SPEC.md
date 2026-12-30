@@ -132,62 +132,104 @@ person decides. Deleted on one side: it stays on the other, and doesn't come bac
 | `save` | `files` (path to text or null), `message`, `seen` (path to hash or null) | path to new hash |
 | `look_up` | `code` | the list in `samples/` |
 
-## Forms
+## Conditions
 
-What a program asks a person, so that a form written in one is rendered by another. A form is a
-document like any other here: `lab`, `from`, and `kind` of `conditions`, with `conditions` in place
-of `items`.
+What a program asks a person, so that a condition written in one is rendered by another.
 
-Three programs read this vocabulary, and the types each one declares are written from
-`schema/forms.json` by `tools/generate.py`: `rust/src/forms/generated.rs`,
-`python/labdomain/forms_generated.py` and `dotnet/LabDomain/Forms.Generated.cs`. Those files are
-committed, and the build fails if they do not match the schema, so a change to the contract reaches
-all three or it reaches none.
+**These are the names a lab's own files already use.** labtrack and LabelForge arrived at this model
+separately and almost identically, and they agreed on the spelling too: `allowCustom`, `maxLength`
+and `detailPrefix` appear verbatim in both. So this section is camelCase while the rest of this page
+is snake_case, deliberately: it describes `conditions/*.json` files that exist in the wild, written
+by LabelForge since before this contract did, and renaming them would orphan every lab's modules to
+no one's benefit. Every condition file a lab already has is a document of this contract, unchanged.
+
+The types each binding declares are written from `schema/forms.json` by `tools/generate.py` into
+`rust/src/forms/generated.rs`, `python/labdomain/forms_generated.py` and
+`dotnet/LabDomain/Forms.Generated.cs`. Those are committed, and the build fails if they do not match
+the schema, so a change reaches all three bindings or it reaches none.
 
 The generator writes the fields, what each means when it is left out, and what goes on the wire. It
-does not write what a field is called, what goes before a value, or the line-per-field form the test
-vectors check: each binding says those in its own idiom, and the vectors are what hold them to the
-same answer. It does not write an answer either, which is a string, a number, or a list of further
-answers, and so has no field list to drift.
+does not write how a choice is read and written, what a field is called, what goes before a value, or
+the line-per-question form the test vectors check: each binding says those in its own idiom, and the
+vectors are what hold them to the same answer. It does not write an answer either, which is a string,
+a number, or a list of further answers, and so has no field list to drift.
 
-Every reader renders every kind. There is no table of what a binding may decline: a form that opens
-in one program opens in all of them.
+Every reader renders every kind. There is no table of what a binding may decline: a condition that
+opens in one program opens in all of them.
 
 ### A condition
 
 | Field | |
 | --- | --- |
-| `id` | what programs call it: `medium`. Unique. |
-| `name` | what people call it: `Medium` |
-| `about` | a sentence for whoever fills it in |
-| `each` | `batch` (one value for the lot) or `every` (a value each, which multiplies a batch of labels). Default `batch`. |
-| `fields` | what it asks. A condition with none asks one unnamed question, described by the condition itself. |
-| `since` | the version of this condition's own shape, counting from 1 |
+| `schemaVersion` | The version of this condition's own shape. Left out: `1`. |
+| `id` | What programs call it: `medium`. |
+| `name` | What people call it. |
+| `description` | A sentence for whoever fills it in. |
+| `kind` | Whether each value makes its own labels. |
+| `input` | With no fields: how the one value is answered. |
+| `options` | With no fields: what there is to pick. |
+| `allowCustom` | With no fields: may a value be typed that is not among the options? Left out: `true`. |
+| `default` | What it starts as: a list for a set, a string for a single. |
+| `maxLength` | With no fields: the most characters allowed. |
+| `prefix` | Printed before the value on a label: `d` makes `d45`. |
+| `detailPrefix` | Printed before it where there is room, as in a QR code. Unset: whatever prefix is. |
+| `required` | Must it be answered? A set needs at least one value. Left out: `true`. |
+| `fields` | What it asks. Empty: it asks the one question described above. |
+| `format` | How a record prints: `{target}-{color}`. Unset: its values joined by spaces. |
+| `detailFormat` | The fuller form used in a QR code. Unset: whatever format is. |
+| `joiner` | What goes between records when several print together. Left out: `", "`. |
+| `maxItems` | Most values a set may hold. |
+| `order` | Where it comes in the list of conditions that can be applied. |
+| `replaces` | Applying it ends the one before, as a medium replaces a medium. |
+
+`kind` is `set` (a list of values; every value produces its own labels) or `single`
+(one value for the whole batch).
+
+**A condition with no fields asks one question, and describes it itself**: `input`, `options`,
+`allowCustom`, `maxLength`, `prefix`, `detailPrefix` and `default` are that question. `organoid_age`
+is one, and so is every other single-value condition, which is about a third of what a lab writes.
+`input` is `text` (typed, with options as suggestions), `dropdown` (picked, typed only if
+`allowCustom`) or `number`.
+
+A setting a reader does not know is kept and handed back, both on a condition and on a field, so that
+an older program does not quietly drop what a newer one recorded.
 
 ### A field
 
 | Field | |
 | --- | --- |
-| `key` | what programs call it: `microscope`. Unique within its condition. |
-| `label` | what people call it. Left out: the key, tidied. |
-| `kind` | `text`, `dropdown`, `number`, `date` or `items` |
-| `about` | the grey line under it |
-| `options` | for a dropdown: `[{"value": "RIPA", "short": "R"}]`. `short` is for a label with no room. |
-| `open` | may a value be typed that is not among the options? Default true. |
-| `needed` | must it be answered? Default false. |
-| `longest` | the most characters allowed |
-| `before` | printed before the value on a label: `d` makes `d45` |
-| `before_detail` | printed before it in full, in a QR code: `day ` makes `day 45`. Left out: `before`. |
-| `label_detail` | what people call it where there is room for more |
-| `units` | what the number is in: the same shape as `options` |
-| `unit_apart` | what goes between a number and its unit. Default empty. |
-| `once` | must each value differ from the others? |
-| `of` | `items`: the id of the condition each record follows |
-| `fewest`, `most` | `items`: how many records are allowed |
-| `start` | what it starts as. A date may say `today`. |
+| `key` | What programs call it: `target`. |
+| `label` | What people call it. Unset: the key, tidied. |
+| `type` | What it asks for. |
+| `placeholder` | The grey line under it. |
+| `options` | What there is to pick, or suggestions for a text field. |
+| `allowCustom` | May a value be typed that is not among the options? Left out: `true`. |
+| `required` | Must it be answered? |
+| `maxLength` | The most characters allowed. |
+| `prefix` | Printed before the value on a label: `1:` makes `1:500`. |
+| `detailPrefix` | Printed before it in a QR code. Unset: whatever prefix is. |
+| `detailLabel` | How it is tagged in a QR code. Unset: its label. Empty: the value alone. |
+| `units` | What the number is in. The first is the default; the chosen one is stored under `<key>_unit`. |
+| `unitSeparator` | What goes between a number and its unit. |
+| `format` | Dates: how it prints on a label. A QR code always uses yyyy-MM-dd. |
+| `unique` | Must each value differ from the others? |
+| `condition` | `items`: the id of the condition each record follows. |
+| `minItems` | `items`: fewest records allowed. |
+| `maxItems` | `items`: most records allowed. |
+| `default` | What it starts as. A date may say `today`. |
+
+`type` is `text`, `dropdown`, `number`, `date` or `items`. A field is **not** required unless it says
+so, while a condition **is** — the same word, the other way round, at the two levels.
+
+### An option
+
+Written either way: `"SOX2"` on its own, or `{"value": "Vehicle", "short": "Veh"}` where a label has
+no room for the whole of it. It goes back out the way it came, a bare string when there is no short
+form, because most of a lab's options are written that way and rewriting them all on save would churn
+every file the first time a program touched it.
 
 ### Answers
 
-What was filled in: an object of `key` to value. A value is a string, a number, or — for `items` —
-an array of answers. A key that is not in the form is kept and handed on unchanged, so that an
-older program does not quietly drop what a newer one recorded.
+What somebody filled in: the key of each field, and what they said. A value is a string, a number, or
+— for an `items` field — a list of further answers. A key a program does not know is kept and handed
+on.

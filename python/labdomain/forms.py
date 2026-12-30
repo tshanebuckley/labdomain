@@ -19,8 +19,9 @@ from __future__ import annotations
 from typing import Any
 
 from .forms_generated import (  # noqa: F401  (re-exported: these are this module's public tables)
-    EACH_VALUES,
-    KIND_VALUES,
+    CONDITIONINPUT_VALUES,
+    CONDITIONKIND_VALUES,
+    FIELDKIND_VALUES,
     UNSAID_BY_TYPE,
     UNSAID_CHOICE,
     UNSAID_CONDITION,
@@ -29,25 +30,50 @@ from .forms_generated import (  # noqa: F401  (re-exported: these are this modul
 from .forms_generated import UNSAID_FIELD as UNSAID
 
 __all__ = [
-    "EACH_VALUES",
-    "KIND_VALUES",
+    "CONDITIONINPUT_VALUES",
+    "CONDITIONKIND_VALUES",
+    "FIELDKIND_VALUES",
     "UNSAID",
     "UNSAID_BY_TYPE",
     "UNSAID_CHOICE",
     "UNSAID_CONDITION",
     "UNSAID_SHEET",
     "as_lines",
+    "asks_one",
     "before",
+    "briefly",
+    "choice",
     "fields_of",
     "naming",
     "setting",
 ]
 
 
-def setting(field: dict[str, Any], name: str) -> Any:
-    """One of a field's settings, as the contract means it when the field is silent."""
-    got = field.get(name)
-    return UNSAID.get(name) if got is None else got
+def setting(thing: dict[str, Any], name: str, of: str = "Field") -> Any:
+    """One setting, as the contract means it when the file is silent.
+
+    ``of`` names the type, because the same setting can mean different things in different places:
+    a condition is ``required`` unless it says otherwise, a field is not.
+    """
+    got = thing.get(name)
+    return UNSAID_BY_TYPE[of].get(name) if got is None else got
+
+
+def choice(option: Any) -> dict[str, Any]:
+    """One option, however the file wrote it.
+
+    A lab's files write an option either as ``"SOX2"`` or as ``{"value": "Vehicle", "short": "Veh"}``.
+    This turns both into the second shape, so callers need only one.
+    """
+    if isinstance(option, str):
+        return {"value": option, "short": None}
+    return {"value": str(option.get("value", "")), "short": option.get("short")}
+
+
+def briefly(option: Any) -> str:
+    """What to print for an option where there is no room for the whole of it."""
+    one = choice(option)
+    return str(one["short"] or one["value"])
 
 
 def naming(field: dict[str, Any]) -> str:
@@ -59,42 +85,64 @@ def naming(field: dict[str, Any]) -> str:
     return words[:1].upper() + words[1:]
 
 
-def before(field: dict[str, Any], detail: bool = False) -> str:
-    """What goes before a value: in full where there is room, else the short form."""
-    short = field.get("before") or ""
+def before(thing: dict[str, Any], detail: bool = False) -> str:
+    """What goes before a value: in full where there is room, else the short form.
+
+    Works for a field and for a condition that asks one question of its own, which keeps the same
+    two settings at its own level.
+    """
+    short = thing.get("prefix") or ""
     if not detail:
         return str(short)
-    full = field.get("before_detail")
+    full = thing.get("detailPrefix")
     return str(full if full is not None else short)
 
 
 def fields_of(condition: dict[str, Any]) -> list[dict[str, Any]]:
-    """What a condition asks."""
+    """What a condition asks. Empty: it asks one question of its own, described on the condition."""
     return list(condition.get("fields") or [])
 
 
-def as_lines(sheet: dict[str, Any]) -> str:
-    """What every binding must say about a sheet of conditions, a line per field.
+def asks_one(condition: dict[str, Any]) -> bool:
+    """Whether a condition asks one question of its own rather than a list of them."""
+    return not fields_of(condition)
 
-    Compared against ``test-vectors/forms.txt``. Agreeing on the parse is not enough: two bindings
+
+def as_lines(sheet: dict[str, Any]) -> str:
+    """What every binding must say about a sheet of conditions, a line per question.
+
+    Compared against ``test-vectors/forms.lines``. Agreeing on the parse is not enough: two bindings
     can read the same file and still disagree about what a field is called or whether a dropdown
     takes a typed value.
     """
     out = []
     for c in sheet.get("conditions") or []:
-        each = c.get("each") or UNSAID_CONDITION["each"]
-        out.append(f"{c.get('id', '')} {c.get('name', '')} {each}")
+        out.append(f"{c.get('id', '')} {c.get('name', '')} {setting(c, 'kind', 'Condition')}")
+        if asks_one(c):
+            # Its one question lives on the condition itself. Without a line for it, a third of a
+            # lab's conditions would pass through this check unexamined.
+            out.append(
+                "  {}.(value)\t{}\t{}\t{}\t{}\t{}\t{}".format(
+                    c.get("id", ""),
+                    setting(c, "input", "Condition"),
+                    c.get("name", ""),
+                    before(c, False) or "-",
+                    before(c, True) or "-",
+                    "true" if setting(c, "allowCustom", "Condition") else "false",
+                    "true" if setting(c, "required", "Condition") else "false",
+                )
+            )
         for f in fields_of(c):
             out.append(
                 "  {}.{}\t{}\t{}\t{}\t{}\t{}\t{}".format(
                     c.get("id", ""),
                     f.get("key", ""),
-                    setting(f, "kind"),
+                    setting(f, "type"),
                     naming(f),
                     before(f, False) or "-",
                     before(f, True) or "-",
-                    "true" if setting(f, "open") else "false",
-                    "true" if setting(f, "needed") else "false",
+                    "true" if setting(f, "allowCustom") else "false",
+                    "true" if setting(f, "required") else "false",
                 )
             )
     return "\n".join(out) + "\n" if out else ""

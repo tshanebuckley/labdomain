@@ -1,13 +1,8 @@
-medium Medium batch
-  medium.name	dropdown	Name	-	-	true	true
+medium Medium single
+  medium.name	dropdown	Medium	-	-	true	true
   medium.supplements	text	Supplements	-	-	true	false
-  medium.volume	number	Volume	-	-	true	false
-  medium.changed_on	date	Changed on	-	-	true	false
-  medium.additions	items	Additions	-	-	true	false
-agent Agent every
-  agent.name	text	Name	-	-	true	true
-  agent.conc	number	Conc	c	at 	true	false
-organoid_age Age batch
-  organoid_age.days	number	Days	d	d	true	false
-cell_line Cell line batch
-  cell_line.line	dropdown	Line	-	-	false	false
+agent Agent set
+  agent.name	dropdown	Agent	-	-	true	true
+  agent.conc	number	Concentration	-	-	true	false
+organoid_age Organoid age single
+  organoid_age.(value)	number	Organoid age	d	day 	true	true

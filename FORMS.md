@@ -100,3 +100,44 @@ would have gone back to being a hand-applied convention in three places, which i
 is here to prevent. gRPC itself answers a question these programs do not ask — they exchange files,
 QR codes and repositories. Protobuf may still earn a place as the QR payload encoding, which is a
 transport question and separable from this one.
+
+
+## The names are the lab's own now
+
+The vocabulary above was written with new names for everything -- `open`, `needed`, `longest`,
+`before`, `of`, `start`. That was a mistake, and this records it rather than quietly fixing it.
+
+The argument for lifting this model into the contract was that labtrack and LabelForge had arrived
+at it separately and almost identically. They had. They also agreed on the *spelling*: `allowCustom`,
+`maxLength`, `detailPrefix` and the rest appear verbatim in both codebases, and in the twenty
+`conditions/*.json` files the two repos already carry. Renaming all of it kept the agreement about
+what the settings mean and threw away the agreement about what they are called, which was the part
+that made every file in every lab already a document of the contract.
+
+So the schema now uses those names, and a lab's existing files need no conversion.
+
+Three things turned up while making the change, each of which would have broken the migration:
+
+**A condition with no fields could not be expressed at all.** Of the twenty files, six have no
+`fields` and carry their whole question at the top level -- `input`, `options`, `allowCustom`,
+`maxLength`, `prefix`, `default`. `organoid_age` is one. The earlier vocabulary had a `Condition`
+with six settings and none of those, so labtrack migrating onto it would simply have failed to load
+them. Fourteen settings were missing in total; `placeholder` was the only one missing at field level.
+
+**Options are written as bare strings.** `"options": ["SOX2", "PAX6"]` is how almost every real file
+writes them, with the `{value, short}` form reserved for labels too narrow for the whole word.
+LabelForge has a converter for this and labtrack a custom deserializer; the contract had neither, so
+it could not read its own test fixtures once they came from real files. It reads both now and writes
+back the form it was given, because rewriting every option into an object on first save would churn
+every file in the repository.
+
+**Rust dropped unknown settings.** .NET kept them in `JsonExtensionData` and Python kept them because
+its documents are dictionaries, but the Rust binding silently discarded any key it did not know --
+so the same file round-tripped through .NET kept a newer program's settings and through Rust lost
+them, with nothing to say which was right. No vector covered it, which is exactly how it went unseen:
+the vectors only compared files whose keys were all known. There is a vector for it now.
+
+The test vector is no longer written by hand. It is built from the lab's own `medium.json`,
+`agent.json` and `organoid_age.json`, so what the bindings are held to is the real format rather
+than a transcription of it. `as_lines` gained a line for a condition that asks one question, because
+without one a third of a lab's conditions passed through the check unexamined.

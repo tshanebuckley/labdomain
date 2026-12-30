@@ -8,12 +8,12 @@ Run it from the repository root:
 
 What it writes is committed, and CI runs --check, so a schema edited without regenerating fails
 there rather than drifting quietly. That is the whole point: three hand-written bindings drifted
-once already, over whether a dropdown with no `open` setting takes a typed value, and nothing in
-the file said which was right.
+once already, over whether a dropdown with no `allowCustom` setting takes a typed value, and nothing
+in the file said which was right.
 
 It writes types, defaults and round-trip only. What a field is called, what goes before a value,
 and the line-per-field form the vectors check are hand-written beside the generated file in each
-language, because each says them in its own idiom. Answer and Answers are hand-written for the
+language, because each says them in its own idiom. Answers and Answer are hand-written for the
 reason given in the schema.
 
 No dependencies beyond the standard library, so it runs wherever Python does and nothing in the
@@ -23,13 +23,13 @@ Rust, Python or .NET build needs it.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "forms.json"
 
-# Where each binding's generated half goes. The hand-written half sits beside it.
 TARGETS = {
     "rust": ROOT / "rust" / "src" / "forms" / "generated.rs",
     "python": ROOT / "python" / "labdomain" / "forms_generated.py",
@@ -38,6 +38,8 @@ TARGETS = {
 
 WARNING = "Written by tools/generate.py from schema/forms.json. Do not edit; edit the schema."
 
+SCALARS = ("text", "text?", "flag", "count", "count?", "int", "any?")
+
 
 # ---------------------------------------------------------------- the schema
 
@@ -45,16 +47,22 @@ WARNING = "Written by tools/generate.py from schema/forms.json. Do not edit; edi
 def load() -> dict:
     schema = json.loads(SCHEMA.read_text())
     enums = {e["name"] for e in schema["enums"]}
+    known = {t["name"] for t in schema["types"]}
     for t in schema["types"]:
         for f in t["fields"]:
             kind = f["type"]
-            if not (kind in ("text", "text?", "flag", "count", "count?") or kind in enums or (kind.startswith("[") and kind.endswith("]"))):
+            inner = listed(kind)
+            if inner is not None:
+                if inner not in known:
+                    raise SystemExit(f"schema: {t['name']}.{f['name']} is a list of unknown {inner!r}")
+            elif kind not in SCALARS and kind not in enums:
                 raise SystemExit(f"schema: {t['name']}.{f['name']} has unknown type {kind!r}")
+            if f.get("required") and "default" in f:
+                raise SystemExit(f"schema: {t['name']}.{f['name']} is required and also has a default")
     return schema
 
 
 def listed(kind: str) -> str | None:
-    """`[Choice]` -> `Choice`."""
     return kind[1:-1] if kind.startswith("[") and kind.endswith("]") else None
 
 
@@ -67,21 +75,121 @@ def about_of(thing: dict) -> list[str]:
     return [said] if isinstance(said, str) else list(said)
 
 
-def camel(name: str) -> str:
-    """`before_detail` -> `BeforeDetail`."""
-    return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
+def defaulted(f: dict) -> bool:
+    """Does this field say what it means when absent, other than the type's own empty value?"""
+    return "default" in f
 
 
 # ------------------------------------------------------------------ the Rust
 
+RUST_TYPES = {
+    "text": "String",
+    "text?": "Option<String>",
+    "flag": "bool",
+    "count": "u32",
+    "count?": "Option<u32>",
+    "int": "i64",
+    "any?": "Option<serde_json::Value>",
+}
+
+RUST_EMPTY = {
+    "text": "String::new()",
+    "text?": "None",
+    "flag": "false",
+    "count": "0",
+    "count?": "None",
+    "int": "0",
+    "any?": "None",
+}
+
+RUST_SKIP = {
+    "text": "String::is_empty",
+    "text?": "Option::is_none",
+    "count?": "Option::is_none",
+    "any?": "Option::is_none",
+    "flag": "is_no",
+    "count": "is_zero_u32",
+    "int": "is_zero_i64",
+}
+
+RUST_KEYWORDS = {"type", "match", "ref", "move", "default", "as", "fn", "impl", "where", "in", "for", "loop"}
+
+#: Keywords in Rust, so these two carry a serde rename back to what the file actually says.
+RENAMED = {"type": "kind", "default": "start"}
+
+
+def snake(name: str) -> str:
+    """`maxLength` -> `max_length`. The wire keeps camelCase; `rename_all` bridges the two."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def rust_name(f: dict) -> str:
+    """`type` and `default` are keywords, so they are renamed and carry an explicit serde name."""
+    name = f["name"]
+    if name in RENAMED:
+        return RENAMED[name]
+    out = snake(name)
+    return out + "_" if out in RUST_KEYWORDS else out
+
+
+def rust_type(schema: dict, f: dict) -> str:
+    kind = f["type"]
+    if inner := listed(kind):
+        return f"Vec<{inner}>"
+    return RUST_TYPES.get(kind, kind)
+
+
+def rust_literal(f: dict) -> str:
+    value = f["default"]
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return f'{json.dumps(value)}.to_string()'
+    return str(value)
+
+
+def default_fns(schema: dict) -> list[str]:
+    """A pair of functions per field that has a default: what it is, and whether a value equals it."""
+    out: list[str] = []
+    for t in schema["types"]:
+        for f in t["fields"]:
+            if not defaulted(f):
+                continue
+            stem = f"{t['name'].lower()}_{f['name'].lower()}"
+            ty = rust_type(schema, f)
+            out += [
+                f"fn {stem}_default() -> {ty} {{",
+                f"    {rust_literal(f)}",
+                "}",
+                f"fn {stem}_is_default(v: &{ty}) -> bool {{",
+                f"    *v == {stem}_default()",
+                "}",
+                "",
+            ]
+    return out
+
+
+def rust_attrs(schema: dict, f: dict) -> list[str]:
+    if f.get("required"):
+        return []
+    kind = f["type"]
+    if defaulted(f):
+        # Named after the type and field so two fields with the same name and different defaults
+        # (a condition is required by default, a field is not) cannot collide.
+        stem = f"{f['_type'].lower()}_{f['name'].lower()}"
+        return [f'#[serde(default = "{stem}_default", skip_serializing_if = "{stem}_is_default")]']
+    if listed(kind):
+        return ['#[serde(default, skip_serializing_if = "Vec::is_empty")]']
+    if e := enum_of(schema, kind):
+        return [f'#[serde(default, skip_serializing_if = "{kind}::is_{e["default"]}")]']
+    return [f'#[serde(default, skip_serializing_if = "{RUST_SKIP[kind]}")]']
+
 
 def rust(schema: dict) -> str:
-    out: list[str] = [f"//! {WARNING}", "//!", "//! The hand-written half of this module is in mod.rs.", ""]
-    out += ["use serde::{Deserialize, Serialize};", ""]
+    out = [f"//! {WARNING}", "//!", "//! The hand-written half of this module is in mod.rs.", ""]
+    out += ["use serde::{Deserialize, Serialize};", "use std::collections::BTreeMap;", ""]
 
-    # Only the enums that some optional field skips on need the `is_<default>` test. Emitting one
-    # for the rest leaves a method nothing calls, which clippy rejects on the strictest runner.
-    skipped_on = {f["type"] for t in schema["types"] for f in t["fields"] if not f.get("required")}
+    skipped_on = {f["type"] for t in schema["types"] for f in t["fields"] if not f.get("required") and not defaulted(f)}
 
     for e in schema["enums"]:
         for line in about_of(e):
@@ -99,12 +207,11 @@ def rust(schema: dict) -> str:
             out.append(f"    {v['name']},")
         out += ["}", ""]
         if e["name"] in skipped_on:
-            # A `skip_serializing_if` for the default, so a sheet stays quiet about what it leaves alone.
-            default_name = next(v["name"] for v in e["values"] if v["json"] == e["default"])
+            name = next(v["name"] for v in e["values"] if v["json"] == e["default"])
             out += [
                 f"impl {e['name']} {{",
                 f"    pub(crate) fn is_{e['default']}(&self) -> bool {{",
-                f"        matches!(self, {e['name']}::{default_name})",
+                f"        matches!(self, {e['name']}::{name})",
                 "    }",
                 "}",
                 "",
@@ -113,102 +220,96 @@ def rust(schema: dict) -> str:
     for t in schema["types"]:
         for line in about_of(t):
             out.append(f"/// {line}".rstrip())
-        derive = "Debug, Clone, PartialEq, Serialize, Deserialize"
-        # Field's Default is written out below, because `open` starts true.
-        if not any(f.get("default") is True for f in t["fields"]):
+        # A type whose codec is hand-written gets no derive for it: a lab's files write a choice
+        # either as a bare string or as an object, which no derive can express.
+        derive = "Debug, Clone, PartialEq" if t.get("codec") == "hand" else "Debug, Clone, PartialEq, Serialize, Deserialize"
+        if not any(defaulted(f) for f in t["fields"]):
             derive += ", Default"
-        out += [f"#[derive({derive})]", f"pub struct {t['name']} {{"]
+        out += [f"#[derive({derive})]"]
+        if t.get("codec") != "hand":
+            out.append('#[serde(rename_all = "camelCase")]')
+        out.append(f"pub struct {t['name']} {{")
         for f in t["fields"]:
             if f.get("about"):
                 out.append(f"    /// {f['about']}")
+            if t.get("codec") == "hand":
+                out.append(f"    pub {rust_name(f)}: {rust_type(schema, f)},")
+                continue
+            if f["name"] in RENAMED:
+                out.append(f'    #[serde(rename = "{f["name"]}")]')
             out += ["    " + line for line in rust_attrs(schema, f)]
             out.append(f"    pub {rust_name(f)}: {rust_type(schema, f)},")
+        if t.get("extra"):
+            out += [
+                "    /// A setting this version has never heard of, kept so that it is handed back rather",
+                "    /// than dropped. LabelForge has always done this; a reader that drops them turns a",
+                "    /// newer program's file into a lossy round trip without saying so.",
+                '    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]',
+                "    pub extra: BTreeMap<String, serde_json::Value>,",
+            ]
         out += ["}", ""]
 
     out += rust_written_default(schema)
-    out += ["fn yes() -> bool {", "    true", "}", "fn is_yes(b: &bool) -> bool {", "    *b", "}", "fn is_no(b: &bool) -> bool {", "    !*b", "}", ""]
-    return "\n".join(out)
-
-
-def rust_name(f: dict) -> str:
-    return f["name"] + "_" if f["name"] in ("type", "match", "ref", "move") else f["name"]
-
-
-def rust_type(schema: dict, f: dict) -> str:
-    kind = f["type"]
-    if kind == "text":
-        return "String"
-    if kind == "text?":
-        return "Option<String>"
-    if kind == "flag":
-        return "bool"
-    if kind == "count":
-        return "u32"
-    if kind == "count?":
-        return "Option<u32>"
-    if inner := listed(kind):
-        return f"Vec<{inner}>"
-    return kind
-
-
-def rust_attrs(schema: dict, f: dict) -> list[str]:
-    """What serde needs so an unset field is left out and a missing one is filled in."""
-    if f.get("required"):
-        return []
-    kind = f["type"]
-    if kind == "text":
-        return ['#[serde(default, skip_serializing_if = "String::is_empty")]']
-    if kind in ("text?", "count?"):
-        return ['#[serde(default, skip_serializing_if = "Option::is_none")]']
-    if kind == "flag":
-        if f.get("default") is True:
-            return ['#[serde(default = "yes", skip_serializing_if = "is_yes")]']
-        return ['#[serde(default, skip_serializing_if = "is_no")]']
-    if listed(kind):
-        return ['#[serde(default, skip_serializing_if = "Vec::is_empty")]']
-    if e := enum_of(schema, kind):
-        return [f'#[serde(default, skip_serializing_if = "{kind}::is_{e["default"]}")]']
-    return ["#[serde(default)]"]
+    out += default_fns(schema)
+    out += [
+        "fn is_no(b: &bool) -> bool {",
+        "    !*b",
+        "}",
+        "fn is_zero_u32(n: &u32) -> bool {",
+        "    *n == 0",
+        "}",
+        "fn is_zero_i64(n: &i64) -> bool {",
+        "    *n == 0",
+        "}",
+        "",
+    ]
+    # Only keep the helpers something uses, or clippy objects.
+    used = "\n".join(out)
+    for helper, ty in (("is_no", "bool"), ("is_zero_u32", "u32"), ("is_zero_i64", "i64")):
+        if f'skip_serializing_if = "{helper}"' not in used:
+            body = f"fn {helper}("
+            start = used.index(body)
+            end = used.index("}\n", start) + 2
+            used = used[:start] + used[end:]
+    return used
 
 
 def rust_written_default(schema: dict) -> list[str]:
-    """Default written out for any type with a field that does not start empty."""
     out: list[str] = []
     for t in schema["types"]:
-        odd = [f for f in t["fields"] if f.get("default") is True]
+        odd = [f for f in t["fields"] if defaulted(f)]
         if not odd:
             continue
         named = ", ".join(f"`{f['name']}`" for f in odd)
         out += [
-            f"/// Written out rather than derived, because {named} starts true.",
+            f"/// Written out rather than derived, because {named} do not start empty.",
             "///",
-            "/// A derived `Default` would give it `false`, while a field read from a file that does not",
-            "/// mention it gets `true` -- so the same field would mean two things depending on whether it",
+            "/// A derived `Default` would give `allowCustom` false, while a field read from a file that does",
+            "/// not mention it gets true -- so the same field would mean two things depending on whether it",
             "/// was built or loaded. A test says so.",
             f"impl Default for {t['name']} {{",
             "    fn default() -> Self {",
             "        Self {",
         ]
         for f in t["fields"]:
-            out.append(f"            {rust_name(f)}: {rust_empty(schema, f)},")
+            if defaulted(f):
+                value = f"{t['name'].lower()}_{f['name'].lower()}_default()"
+            elif inner := listed(f["type"]):
+                value = "vec![]"
+            elif enum_of(schema, f["type"]):
+                value = f"{f['type']}::default()"
+            else:
+                value = RUST_EMPTY[f["type"]]
+            out.append(f"            {rust_name(f)}: {value},")
+        if t.get("extra"):
+            out.append("            extra: BTreeMap::new(),")
         out += ["        }", "    }", "}", ""]
     return out
 
 
-def rust_empty(schema: dict, f: dict) -> str:
-    if f.get("default") is True:
-        return "true"
-    kind = f["type"]
-    return {
-        "text": "String::new()",
-        "text?": "None",
-        "flag": "false",
-        "count": "0",
-        "count?": "None",
-    }.get(kind) or ("vec![]" if listed(kind) else f"{kind}::default()")
-
-
 # ---------------------------------------------------------------- the Python
+
+PY_EMPTY = {"text": '""', "text?": "None", "flag": "False", "count": "0", "count?": "None", "int": "0", "any?": "None"}
 
 
 def python(schema: dict) -> str:
@@ -219,7 +320,7 @@ def python(schema: dict) -> str:
         "",
         "Documents here are plain dictionaries, as they are everywhere in this binding, so a type is",
         "its table of what each setting means when the document leaves it out. That table is the",
-        'reason this file exists: see the note in schema/forms.json.',
+        "reason this file exists: see the note in schema/forms.json.",
         '"""',
         "",
         "from __future__ import annotations",
@@ -231,55 +332,63 @@ def python(schema: dict) -> str:
     for e in schema["enums"]:
         values = ", ".join(json.dumps(v["json"]) for v in e["values"])
         out += [
-            f"#: What a {e['name'].lower()} may be. The first is what it means unset.",
-            f"{e['name'].upper()}_VALUES: tuple[str, ...] = ({values}{',' if len(e['values']) == 1 else ''})",
+            f"#: What `{e['json']}` may be. {json.dumps(e['default'])} is what it means unset.",
+            f"{e['name'].upper()}_VALUES: tuple[str, ...] = ({values})",
             "",
         ]
 
     for t in schema["types"]:
-        unset = {}
-        for f in t["fields"]:
-            # A required enum still belongs here. `kind` must be present on the wire, but code that
-            # builds a field without one means the enum's own default -- which is what Rust's
-            # written-out Default does too. Required strings have no such default and stay out.
-            if f.get("required") and not enum_of(schema, f["type"]):
-                continue
-            unset[f["name"]] = python_empty(schema, f)
-        out += [f"#: What a {t['name'].lower()} means where it says nothing."]
+        out.append(f"#: What a {t['name'].lower()} means where it says nothing.")
         out.append(f"UNSAID_{t['name'].upper()}: dict[str, Any] = {{")
-        for key, value in unset.items():
-            out.append(f"    {json.dumps(key)}: {value},")
+        for f in t["fields"]:
+            if f.get("required"):
+                continue
+            if defaulted(f):
+                value = repr(f["default"])  # a Python literal: True, not JSON's true
+            elif listed(f["type"]):
+                value = "[]"
+            elif e := enum_of(schema, f["type"]):
+                value = json.dumps(e["default"])
+            else:
+                value = PY_EMPTY[f["type"]]
+            out.append(f"    {json.dumps(f['name'])}: {value},")
         out += ["}", ""]
 
-    out += [
-        "#: Every type's table, by the name the schema gives the type.",
-        "UNSAID_BY_TYPE: dict[str, dict[str, Any]] = {",
-    ]
+    out += ["#: Every type's table, by the name the schema gives the type.", "UNSAID_BY_TYPE: dict[str, dict[str, Any]] = {"]
     for t in schema["types"]:
         out.append(f"    {json.dumps(t['name'])}: UNSAID_{t['name'].upper()},")
     out += ["}", ""]
     return "\n".join(out)
 
 
-def python_empty(schema: dict, f: dict) -> str:
-    if f.get("default") is True:
-        return "True"
-    kind = f["type"]
-    if kind == "text":
-        return '""'
-    if kind in ("text?", "count?"):
-        return "None"
-    if kind == "flag":
-        return "False"
-    if kind == "count":
-        return "0"
-    if listed(kind):
-        return "[]"
-    e = enum_of(schema, kind)
-    return json.dumps(e["default"]) if e else "None"
-
-
 # ------------------------------------------------------------------- the C#
+
+CS_TYPES = {"text": "string", "text?": "string?", "flag": "bool", "count": "uint", "count?": "int?", "int": "long", "any?": "JsonNode?"}
+
+CS_ENUM_CLASS = {"ConditionKind": "ConditionKinds", "ConditionInput": "ConditionInputs", "FieldKind": "FieldKinds"}
+
+
+def camel(name: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
+
+
+def cs_init(schema: dict, f: dict) -> str:
+    if defaulted(f):
+        value = f["default"]
+        if isinstance(value, bool):
+            return " = true;" if value else ""
+        if isinstance(value, str):
+            return f" = {json.dumps(value)};"
+        return f" = {value};"
+    if f["type"] == "text":
+        return ' = "";'
+    if listed(f["type"]):
+        return " = [];"
+    if e := enum_of(schema, f["type"]):
+        name = CS_ENUM_CLASS.get(e["name"], e["name"] + "s")
+        default = next(v["name"] for v in e["values"] if v["json"] == e["default"])
+        return f" = {name}.{default};"
+    return ""
 
 
 def dotnet(schema: dict) -> str:
@@ -293,6 +402,7 @@ def dotnet(schema: dict) -> str:
         "#nullable enable",
         "",
         "using System.Text.Json;",
+        "using System.Text.Json.Nodes;",
         "using System.Text.Json.Serialization;",
         "",
         "namespace LabDomain;",
@@ -300,7 +410,7 @@ def dotnet(schema: dict) -> str:
     ]
 
     for e in schema["enums"]:
-        name = {"Kind": "FieldKinds", "Each": "Multiplicity"}.get(e["name"], e["name"] + "s")
+        name = CS_ENUM_CLASS.get(e["name"], e["name"] + "s")
         out += ["/// <summary>" + " ".join(about_of(e)[:1]) + "</summary>", f"public static class {name}", "{"]
         for v in e["values"]:
             if v.get("about"):
@@ -309,50 +419,31 @@ def dotnet(schema: dict) -> str:
         out += ["}", ""]
 
     for t in schema["types"]:
-        out += ["/// <summary>" + " ".join(about_of(t)[:1]) + "</summary>", f"public sealed partial class {t['name']}", "{"]
-        out += [
-            "    /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>",
-            "    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }",
-            "",
-        ]
+        out += ["/// <summary>" + " ".join(about_of(t)[:1]) + "</summary>"]
+        if t.get("codec") == "hand":
+            out.append(f"[JsonConverter(typeof({t['name']}Converter))]")
+        out += [f"public sealed partial class {t['name']}", "{"]
+        if t.get("extra"):
+            out += [
+                "    /// <summary>A setting this version has never heard of, kept so that it is handed back rather than dropped.</summary>",
+                "    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }",
+                "",
+            ]
         for f in t["fields"]:
             if f.get("about"):
                 out.append(f"    /// <summary>{f['about'].replace('`', '')}</summary>")
-            out.append(f"    [JsonPropertyName({json.dumps(f['name'])})] public {dotnet_type(schema, f)} {f.get('cs') or camel(f['name'])} {{ get; set; }}{dotnet_init(schema, f)}")
+            name = f.get("cs") or camel(f["name"])
+            out.append(f"    [JsonPropertyName({json.dumps(f['name'])})] public {cs_type(schema, f)} {name} {{ get; set; }}{cs_init(schema, f)}")
         out += ["}", ""]
     return "\n".join(out)
 
 
-def dotnet_type(schema: dict, f: dict) -> str:
-    kind = f["type"]
-    if kind == "text":
-        return "string"
-    if kind == "text?":
-        return "string?"
-    if kind == "flag":
-        return "bool"
-    if kind == "count":
-        return "uint"
-    if kind == "count?":
-        return "int?"
-    if inner := listed(kind):
+def cs_type(schema: dict, f: dict) -> str:
+    if inner := listed(f["type"]):
         return f"List<{inner}>"
-    return "string"  # an enum is a string here, with its values in a static class
-
-
-def dotnet_init(schema: dict, f: dict) -> str:
-    kind = f["type"]
-    if f.get("default") is True:
-        return " = true;"
-    if kind == "text":
-        return ' = "";'
-    if listed(kind):
-        return " = [];";
-    if e := enum_of(schema, kind):
-        name = {"Kind": "FieldKinds", "Each": "Multiplicity"}.get(e["name"], e["name"] + "s")
-        default = next(v["name"] for v in e["values"] if v["json"] == e["default"])
-        return f" = {name}.{default};"
-    return ""  # a nullable needs no initializer; the property already ends in `}`
+    if enum_of(schema, f["type"]):
+        return "string"  # an enum is a string here, with its values in a static class
+    return CS_TYPES[f["type"]]
 
 
 # ------------------------------------------------------------------- running
@@ -360,6 +451,10 @@ def dotnet_init(schema: dict, f: dict) -> str:
 
 def main() -> int:
     schema = load()
+    for t in schema["types"]:  # so a default's helper can be named after its type
+        for f in t["fields"]:
+            f["_type"] = t["name"]
+
     written = {"rust": rust(schema), "python": python(schema), "dotnet": dotnet(schema)}
     check = "--check" in sys.argv
 

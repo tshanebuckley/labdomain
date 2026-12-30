@@ -128,28 +128,52 @@ if (File.Exists(hub) && lib is not null)
 else Console.WriteLine("  SKIP  GitHub (cargo build --workspace --examples --features stand-in, in rust/)");
 
 
-// Forms: every binding must say the same thing about the same sheet, not merely parse it.
+// Conditions: every binding must say the same thing about the same sheet, not merely parse it.
 Test("the shared sheet reads the same way", () =>
 {
-    var sheetText = File.ReadAllText(Path.Combine(dir, "forms.json"));
-    var sheet = JsonSerializer.Deserialize<Sheet>(sheetText)!;
+    var sheet = JsonSerializer.Deserialize<Sheet>(File.ReadAllText(Path.Combine(dir, "forms.json")))!;
     var want = File.ReadAllText(Path.Combine(dir, "forms.lines")).Replace("\r\n", "\n");
     True(sheet.AsLines() == want, $"what this binding makes of the sheet is not what the vector says:\n{sheet.AsLines()}");
 });
 
 Test("a field that says nothing means what the contract says", () =>
 {
-    // A dropdown that does not mention `open` takes a typed value. The language would default it
-    // to false, which is why it is written out.
-    var bare = JsonSerializer.Deserialize<Field>("""{"key":"buffer","kind":"dropdown"}""")!;
-    True(bare.Open, "a dropdown takes a typed value unless the form says otherwise");
-    True(!bare.Needed, "and is not required unless the form says so");
+    // A dropdown that does not mention allowCustom takes a typed value. The language would default
+    // it to false, which is why the schema writes it out.
+    var bare = JsonSerializer.Deserialize<Field>("""{"key":"buffer","type":"dropdown"}""")!;
+    True(bare.AllowCustom, "a dropdown takes a typed value unless the condition says otherwise");
+    True(!bare.Required, "and a field is not required unless it says so");
     True(bare.Naming() == "Buffer", "what it is called comes from its key");
+
+    // The same setting means the other thing one level up: a condition is answered unless it says
+    // otherwise. Reading one's default for the other silently inverts it.
+    var c = JsonSerializer.Deserialize<Condition>("""{"id":"medium","name":"Medium"}""")!;
+    True(c.Required, "a condition is answered unless it says otherwise");
+});
+
+Test("an option is read however the file wrote it", () =>
+{
+    // Most of a lab's options are bare strings; only the ones needing a short form are objects.
+    var both = JsonSerializer.Deserialize<List<Choice>>("""["SOX2",{"value":"Vehicle","short":"Veh"}]""")!;
+    True(both[0].Value == "SOX2" && both[0].Short is null, "a bare string is a value with no short form");
+    True(both[1].Briefly() == "Veh", "and an object keeps its short form");
+    // And back out the way it came, or every file would be rewritten the first time it was touched.
+    True(JsonSerializer.Serialize(both) == """["SOX2",{"value":"Vehicle","short":"Veh"}]""", "round trip");
+});
+
+Test("a condition with no fields still says what it asks", () =>
+{
+    // organoid_age is one, and so is every other single-value condition.
+    var sheet = JsonSerializer.Deserialize<Sheet>(File.ReadAllText(Path.Combine(dir, "forms.json")))!;
+    var age = sheet.Conditions[^1];
+    True(age.AsksOne(), "it asks one question, not a list of them");
+    True(age.Input == ConditionInputs.Number, $"how it is answered: {age.Input}");
+    True(age.Before(true) == "day ", $"what goes before it in full: {age.Before(true)}");
 });
 
 Test("a setting a reader does not know is handed on", () =>
 {
-    var newer = """{"key":"days","kind":"number","sideways":true}""";
+    var newer = """{"key":"days","type":"number","sideways":true}""";
     var field = JsonSerializer.Deserialize<Field>(newer)!;
     var back = JsonSerializer.Serialize(field);
     True(back.Contains("sideways"), $"what a newer program wrote was dropped: {back}");

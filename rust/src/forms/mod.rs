@@ -56,9 +56,66 @@ impl Field {
     /// What goes before a value: in full where there is room, else the short form.
     pub fn before(&self, detail: bool) -> &str {
         match detail {
-            true => self.before_detail.as_deref().or(self.before.as_deref()).unwrap_or_default(),
-            false => self.before.as_deref().unwrap_or_default(),
+            true => self.detail_prefix.as_deref().or(self.prefix.as_deref()).unwrap_or_default(),
+            false => self.prefix.as_deref().unwrap_or_default(),
         }
+    }
+}
+
+/// Read either way a lab's files write it, and write it back the way it came.
+///
+/// `"SOX2"` on its own, or `{"value": "Vehicle", "short": "Veh"}`. A bare string is how most of a
+/// lab's options are written, and turning them all into objects on save would rewrite every file
+/// the first time a program touched it.
+impl<'de> Deserialize<'de> for Choice {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Either {
+            Bare(String),
+            Full { value: String, #[serde(default)] short: Option<String> },
+        }
+        Ok(match Either::deserialize(d)? {
+            Either::Bare(value) => Choice { value, short: None },
+            Either::Full { value, short } => Choice { value, short },
+        })
+    }
+}
+
+impl Serialize for Choice {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match &self.short {
+            None => s.serialize_str(&self.value),
+            Some(short) => {
+                use serde::ser::SerializeStruct;
+                let mut out = s.serialize_struct("Choice", 2)?;
+                out.serialize_field("value", &self.value)?;
+                out.serialize_field("short", short)?;
+                out.end()
+            }
+        }
+    }
+}
+
+impl Choice {
+    /// What to print where there is no room for the whole of it.
+    pub fn briefly(&self) -> &str {
+        self.short.as_deref().unwrap_or(&self.value)
+    }
+}
+
+impl Condition {
+    /// What goes before its value: in full where there is room, else the short form.
+    pub fn before(&self, detail: bool) -> &str {
+        match detail {
+            true => self.detail_prefix.as_deref().or(self.prefix.as_deref()).unwrap_or_default(),
+            false => self.prefix.as_deref().unwrap_or_default(),
+        }
+    }
+
+    /// Whether it asks one question of its own rather than a list of them.
+    pub fn asks_one(&self) -> bool {
+        self.fields.is_empty()
     }
 }
 
@@ -72,7 +129,22 @@ impl Sheet {
     pub fn as_lines(&self) -> String {
         let mut out = String::new();
         for c in &self.conditions {
-            out.push_str(&format!("{} {} {}\n", c.id, c.name, if c.each == Each::Every { "every" } else { "batch" }));
+            out.push_str(&format!("{} {} {}\n", c.id, c.name, if c.kind == ConditionKind::Set { "set" } else { "single" }));
+            let dash = |s: &str| if s.is_empty() { "-".to_string() } else { s.to_string() };
+            if c.asks_one() {
+                // Its one question lives on the condition itself, so there is a line for it here.
+                // Without one, a third of a lab's conditions would pass through this check unexamined.
+                out.push_str(&format!(
+                    "  {}.(value)\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    c.id,
+                    serde_json::to_string(&c.input).unwrap_or_default().trim_matches('"'),
+                    c.name,
+                    dash(c.before(false)),
+                    dash(c.before(true)),
+                    c.allow_custom,
+                    c.required,
+                ));
+            }
             for f in &c.fields {
                 out.push_str(&format!(
                     "  {}.{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
@@ -80,16 +152,10 @@ impl Sheet {
                     f.key,
                     serde_json::to_string(&f.kind).unwrap_or_default().trim_matches('"'),
                     f.naming(),
-                    match f.before(false) {
-                        "" => "-",
-                        b => b,
-                    },
-                    match f.before(true) {
-                        "" => "-",
-                        b => b,
-                    },
-                    f.open,
-                    f.needed,
+                    dash(f.before(false)),
+                    dash(f.before(true)),
+                    f.allow_custom,
+                    f.required,
                 ));
             }
         }
@@ -108,17 +174,17 @@ mod tests {
     /// field had arrived. The generator now writes that Default out for the same reason.
     #[test]
     fn a_field_built_and_a_field_read_agree() {
-        let built = Field { key: "buffer".into(), kind: Kind::Dropdown, ..Default::default() };
-        let read: Field = serde_json::from_str(r#"{"key":"buffer","kind":"dropdown"}"#).unwrap();
+        let built = Field { key: "buffer".into(), kind: FieldKind::Dropdown, ..Default::default() };
+        let read: Field = serde_json::from_str(r#"{"key":"buffer","type":"dropdown"}"#).unwrap();
         assert_eq!(built, read);
-        assert!(read.open, "a dropdown takes a typed value unless it says otherwise");
+        assert!(read.allow_custom, "a dropdown takes a typed value unless it says otherwise");
     }
 
     #[test]
     fn a_field_with_nothing_set_writes_almost_nothing() {
-        let f = Field { key: "microscope".into(), kind: Kind::Text, ..Default::default() };
+        let f = Field { key: "microscope".into(), kind: FieldKind::Text, ..Default::default() };
         let json = serde_json::to_string(&f).unwrap();
-        assert_eq!(json, r#"{"key":"microscope","kind":"text"}"#, "what is unset is left out");
+        assert_eq!(json, r#"{"key":"microscope"}"#, "what is unset is left out");
     }
 
     #[test]
@@ -131,9 +197,9 @@ mod tests {
 
     #[test]
     fn a_prefix_in_full_falls_back_to_the_short_one() {
-        let f = Field { before: Some("d".into()), ..Default::default() };
+        let f = Field { prefix: Some("d".into()), ..Default::default() };
         assert_eq!((f.before(false), f.before(true)), ("d", "d"));
-        let both = Field { before_detail: Some("day ".into()), ..f };
+        let both = Field { detail_prefix: Some("day ".into()), ..f };
         assert_eq!((both.before(false), both.before(true)), ("d", "day "));
     }
 
@@ -151,10 +217,41 @@ mod tests {
     }
 
     #[test]
-    fn a_condition_that_multiplies_a_batch_says_so_and_one_that_does_not_stays_quiet() {
+    fn a_condition_says_only_what_it_changes() {
+        // `set` is the default, so a condition that multiplies a batch stays quiet about it, and one
+        // that holds a single value for the whole batch is the one that has to say so.
         let plain = Condition { id: "medium".into(), name: "Medium".into(), ..Default::default() };
         assert_eq!(serde_json::to_string(&plain).unwrap(), r#"{"id":"medium","name":"Medium"}"#);
-        let each = Condition { each: Each::Every, ..plain };
-        assert!(serde_json::to_string(&each).unwrap().contains(r#""each":"every""#));
+        let single = Condition { kind: ConditionKind::Single, ..plain };
+        assert!(serde_json::to_string(&single).unwrap().contains(r#""kind":"single""#));
+    }
+
+    /// A condition with no fields carries its whole question at the top level.
+    ///
+    /// organoid_age is one, and so is every other single-value condition. An earlier draft of this
+    /// vocabulary had no way to say any of it, which would have left labtrack unable to load a third
+    /// of the conditions a lab already has.
+    #[test]
+    fn a_condition_with_no_fields_still_says_what_it_asks() {
+        let age = r#"{"schemaVersion":1,"id":"organoid_age","name":"Organoid age","kind":"single",
+                      "input":"number","maxLength":3,"prefix":"d","detailPrefix":"day ","default":"45"}"#;
+        let c: Condition = serde_json::from_str(age).unwrap();
+        assert_eq!((c.input, c.max_length, c.prefix.as_deref()), (ConditionInput::Number, Some(3), Some("d")));
+        assert_eq!(c.start.as_ref().and_then(|v| v.as_str()), Some("45"));
+        assert!(c.fields.is_empty(), "it asks one question, not a list of them");
+        assert!(c.required, "a condition is answered unless it says otherwise");
+    }
+
+    /// A setting this version has never heard of is kept and handed back.
+    ///
+    /// LabelForge has always done this. The Rust binding did not: it dropped them silently, so the
+    /// same file round-tripped through .NET kept a newer program's settings and through Rust lost
+    /// them, with nothing to say which was right. No vector covered it, which is how it went unseen.
+    #[test]
+    fn a_setting_a_reader_does_not_know_is_handed_back() {
+        let newer = r#"{"key":"days","type":"number","sideways":true}"#;
+        let f: Field = serde_json::from_str(newer).unwrap();
+        assert_eq!(f.extra.get("sideways"), Some(&serde_json::json!(true)));
+        assert!(serde_json::to_string(&f).unwrap().contains("sideways"), "it goes back out as it came in");
     }
 }

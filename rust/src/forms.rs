@@ -208,6 +208,57 @@ impl Field {
     }
 }
 
+/// A file of conditions: what one program asks, for another to render.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct Sheet {
+    /// The version of this vocabulary. A reader refuses a higher one.
+    pub lab: u32,
+    /// What it asks for: `conditions`.
+    pub kind: String,
+    /// The program that wrote it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    /// For people.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub conditions: Vec<Condition>,
+}
+
+impl Sheet {
+    /// What every binding must say about this sheet, a line per field.
+    ///
+    /// The test vector: `<condition>.<key>  <kind>  <what it is called>  <before>  <before in full>
+    /// <open>  <needed>`. Agreeing on the parse is not enough — two bindings can read the same file
+    /// and still disagree about what a field is called or whether a dropdown takes a typed value,
+    /// which is exactly how `open` went wrong here once already.
+    pub fn as_lines(&self) -> String {
+        let mut out = String::new();
+        for c in &self.conditions {
+            out.push_str(&format!("{} {} {}\n", c.id, c.name, if c.each == Each::Every { "every" } else { "batch" }));
+            for f in &c.fields {
+                out.push_str(&format!(
+                    "  {}.{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    c.id,
+                    f.key,
+                    serde_json::to_string(&f.kind).unwrap_or_default().trim_matches('"'),
+                    f.naming(),
+                    match f.before(false) {
+                        "" => "-",
+                        b => b,
+                    },
+                    match f.before(true) {
+                        "" => "-",
+                        b => b,
+                    },
+                    f.open,
+                    f.needed,
+                ));
+            }
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,56 +318,5 @@ mod tests {
         assert_eq!(serde_json::to_string(&plain).unwrap(), r#"{"id":"medium","name":"Medium"}"#);
         let each = Condition { each: Each::Every, ..plain };
         assert!(serde_json::to_string(&each).unwrap().contains(r#""each":"every""#));
-    }
-}
-
-/// A file of conditions: what one program asks, for another to render.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct Sheet {
-    /// The version of this vocabulary. A reader refuses a higher one.
-    pub lab: u32,
-    /// What it asks for: `conditions`.
-    pub kind: String,
-    /// The program that wrote it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub from: String,
-    /// For people.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    pub conditions: Vec<Condition>,
-}
-
-impl Sheet {
-    /// What every binding must say about this sheet, a line per field.
-    ///
-    /// The test vector: `<condition>.<key>  <kind>  <what it is called>  <before>  <before in full>
-    /// <open>  <needed>`. Agreeing on the parse is not enough — two bindings can read the same file
-    /// and still disagree about what a field is called or whether a dropdown takes a typed value,
-    /// which is exactly how `open` went wrong here once already.
-    pub fn as_lines(&self) -> String {
-        let mut out = String::new();
-        for c in &self.conditions {
-            out.push_str(&format!("{} {} {}\n", c.id, c.name, if c.each == Each::Every { "every" } else { "batch" }));
-            for f in &c.fields {
-                out.push_str(&format!(
-                    "  {}.{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-                    c.id,
-                    f.key,
-                    serde_json::to_string(&f.kind).unwrap_or_default().trim_matches('"'),
-                    f.naming(),
-                    match f.before(false) {
-                        "" => "-",
-                        b => b,
-                    },
-                    match f.before(true) {
-                        "" => "-",
-                        b => b,
-                    },
-                    f.open,
-                    f.needed,
-                ));
-            }
-        }
-        out
     }
 }

@@ -127,5 +127,33 @@ if (File.Exists(hub) && lib is not null)
 }
 else Console.WriteLine("  SKIP  GitHub (cargo build --workspace --examples --features stand-in, in rust/)");
 
+
+// Forms: every binding must say the same thing about the same sheet, not merely parse it.
+Test("the shared sheet reads the same way", () =>
+{
+    var sheetText = File.ReadAllText(Path.Combine(dir, "forms.json"));
+    var sheet = JsonSerializer.Deserialize<Sheet>(sheetText)!;
+    var want = File.ReadAllText(Path.Combine(dir, "forms.lines")).Replace("\r\n", "\n");
+    True(sheet.AsLines() == want, $"what this binding makes of the sheet is not what the vector says:\n{sheet.AsLines()}");
+});
+
+Test("a field that says nothing means what the contract says", () =>
+{
+    // A dropdown that does not mention `open` takes a typed value. The language would default it
+    // to false, which is why it is written out.
+    var bare = JsonSerializer.Deserialize<Field>("""{"key":"buffer","kind":"dropdown"}""")!;
+    True(bare.Open, "a dropdown takes a typed value unless the form says otherwise");
+    True(!bare.Needed, "and is not required unless the form says so");
+    True(bare.Naming() == "Buffer", "what it is called comes from its key");
+});
+
+Test("a setting a reader does not know is handed on", () =>
+{
+    var newer = """{"key":"days","kind":"number","sideways":true}""";
+    var field = JsonSerializer.Deserialize<Field>(newer)!;
+    var back = JsonSerializer.Serialize(field);
+    True(back.Contains("sideways"), $"what a newer program wrote was dropped: {back}");
+});
+
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed;

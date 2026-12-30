@@ -8,27 +8,40 @@ That last one is the whole reason this file exists rather than each program read
 way. A field that does not mention ``open`` means a dropdown *will* take a typed value; a binding
 that defaults it the other way renders the same form differently, and nothing about the file would
 tell you which was right. See SPEC.md, "Forms".
+
+Those tables are no longer written here. They come from ``schema/forms.json`` by way of
+``tools/generate.py`` and arrive in ``forms_generated.py``; this module re-exports them under the
+names it has always used and adds what the generator does not write.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-#: What a field means where it says nothing.
-UNSAID: dict[str, Any] = {
-    "kind": "text",
-    "about": "",
-    "options": [],
-    #: A dropdown takes a typed value unless the form says otherwise.
-    "open": True,
-    "needed": False,
-    "units": [],
-    "unit_apart": "",
-    "once": False,
-}
+from .forms_generated import (  # noqa: F401  (re-exported: these are this module's public tables)
+    EACH_VALUES,
+    KIND_VALUES,
+    UNSAID_BY_TYPE,
+    UNSAID_CHOICE,
+    UNSAID_CONDITION,
+    UNSAID_SHEET,
+)
+from .forms_generated import UNSAID_FIELD as UNSAID
 
-#: What a condition means where it says nothing.
-UNSAID_CONDITION: dict[str, Any] = {"about": "", "each": "batch", "fields": []}
+__all__ = [
+    "EACH_VALUES",
+    "KIND_VALUES",
+    "UNSAID",
+    "UNSAID_BY_TYPE",
+    "UNSAID_CHOICE",
+    "UNSAID_CONDITION",
+    "UNSAID_SHEET",
+    "as_lines",
+    "before",
+    "fields_of",
+    "naming",
+    "setting",
+]
 
 
 def setting(field: dict[str, Any], name: str) -> Any:

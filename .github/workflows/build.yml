@@ -17,6 +17,11 @@ jobs:
         with: { dotnet-version: "10.0.x" }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
+      # The three bindings' types are written from schema/forms.json and committed. This fails if the
+      # schema was edited without regenerating, which is the only thing stopping them drifting apart
+      # again — they did drift once, over whether a dropdown with no `open` setting takes a typed value.
+      - name: The bindings match the schema
+        run: python3 tools/generate.py --check
       - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
       - run: |
           cargo test --workspace --features stand-in

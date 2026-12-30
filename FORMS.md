@@ -73,3 +73,30 @@ Move first, rebuild after. Today's types come here as they are, both application
 consume them, and the medium model is built on top afterwards. Two migrations rather than one, each
 smaller, and the contract is working sooner — which is worth more than the tidiness of doing it in a
 single pass.
+
+## The schema is the source now
+
+Written after the three bindings agreed on `test-vectors/forms.lines`, because agreeing once is not
+the same as staying agreed.
+
+`schema/forms.json` describes the vocabulary; `tools/generate.py` writes the types, their defaults
+and their serialization into each binding; the output is committed and CI runs `--check`, which
+fails if the schema moved without the bindings following. No dependency beyond the standard library,
+nothing new in any of the three builds.
+
+What the generator does not write, and why: what a field is called, what goes before a value, and
+`as_lines`. Those are three sentences of per-language idiom each, and generating them would retire
+the vectors from the only job they do — holding three independent implementations to the same
+answer. Generating both sides of a check makes the check agree with itself. Answer stays
+hand-written for a different reason: a string, a number, or a list of further answers, with no
+fields of its own, so there is nothing there to drift.
+
+Checked by breaking it on purpose. With `open` flipped to false in the schema and nothing else
+touched, `--check` names all three files; regenerated from the bad schema, the vector fails in Rust,
+in Python and in .NET. A check that cannot fail is worse than no check.
+
+Protobuf was considered for this and rejected: proto3 cannot express a custom default, so `open`
+would have gone back to being a hand-applied convention in three places, which is the defect this
+is here to prevent. gRPC itself answers a question these programs do not ask — they exchange files,
+QR codes and repositories. Protobuf may still earn a place as the QR payload encoding, which is a
+transport question and separable from this one.

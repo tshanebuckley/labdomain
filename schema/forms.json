@@ -1,0 +1,104 @@
+{
+  "lab": 1,
+  "kind": "schema",
+  "name": "The form vocabulary",
+  "about": [
+    "What a program asks a person, so that a form written in one is rendered by another.",
+    "",
+    "This file is the source. rust/src/forms/generated.rs, python/labdomain/forms_generated.py and",
+    "dotnet/LabDomain/Forms.Generated.cs are written from it by tools/generate.py and are not edited",
+    "by hand; CI regenerates them and fails if they differ. What the generator does not write --",
+    "what a field is called, what goes before a value, and the line-per-field form the test vectors",
+    "check -- stays hand-written beside it in each language, because each says it in its own idiom.",
+    "",
+    "Answer and Answers are hand-written too, deliberately. An answer is a string, a number, or a",
+    "list of further answers, with no field list of its own, so there is nothing in it to drift; a",
+    "generator for recursive untagged unions in three languages would be the most machinery for the",
+    "least protection."
+  ],
+  "enums": [
+    {
+      "name": "Each",
+      "default": "batch",
+      "about": [
+        "Whether one answer covers everything being made, or each thing gets its own.",
+        "",
+        "`Every` is what multiplies a batch: six wells and four treatments is twenty-four labels.",
+        "labtrack had no word for this and LabelForge could not do without it."
+      ],
+      "values": [
+        { "name": "Batch", "json": "batch" },
+        { "name": "Every", "json": "every" }
+      ]
+    },
+    {
+      "name": "Kind",
+      "default": "text",
+      "about": ["What a field asks for."],
+      "values": [
+        { "name": "Text", "json": "text" },
+        { "name": "Dropdown", "json": "dropdown" },
+        { "name": "Number", "json": "number" },
+        { "name": "Date", "json": "date" },
+        { "name": "Items", "json": "items", "about": "Several records, each following another condition." }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "Condition",
+      "about": ["Something a lab records about what it is working with: a medium, a stain, an age."],
+      "fields": [
+        { "name": "id", "type": "text", "required": true, "about": "What programs call it: `medium`." },
+        { "name": "name", "type": "text", "required": true, "about": "What people call it." },
+        { "name": "about", "type": "text", "about": "A sentence for whoever fills it in." },
+        { "name": "each", "type": "Each", "about": "One value for a whole batch, or a value each." },
+        { "name": "fields", "type": "[Field]", "about": "What it asks. Empty: it asks one unnamed question, which the condition itself describes." },
+        { "name": "since", "type": "count?", "about": "The version of this condition's own shape, counting from 1." }
+      ]
+    },
+    {
+      "name": "Field",
+      "about": ["One question."],
+      "fields": [
+        { "name": "key", "type": "text", "required": true, "about": "What programs call it: `microscope`." },
+        { "name": "label", "type": "text?", "about": "What people call it. Unset: the key, tidied." },
+        { "name": "kind", "type": "Kind", "required": true },
+        { "name": "about", "type": "text", "about": "The grey line under it." },
+        { "name": "options", "type": "[Choice]", "about": "For a dropdown: what there is to pick." },
+        { "name": "open", "type": "flag", "default": true, "about": "May a value be typed that is not among the options?" },
+        { "name": "needed", "type": "flag", "about": "Must it be answered?" },
+        { "name": "longest", "type": "count?", "about": "The most characters allowed." },
+        { "name": "before", "type": "text?", "cs": "BeforeShort", "about": "Printed before the value on a label: `d` makes `d45`." },
+        { "name": "before_detail", "type": "text?", "cs": "BeforeFull", "about": "Printed before it where there is room, as in a QR code. Unset: whatever `before` is." },
+        { "name": "label_detail", "type": "text?", "about": "What people call it where there is room for more." },
+        { "name": "units", "type": "[Choice]", "about": "What the number is in." },
+        { "name": "unit_apart", "type": "text", "about": "What goes between a number and its unit." },
+        { "name": "once", "type": "flag", "about": "Must each value differ from the others?" },
+        { "name": "of", "type": "text?", "about": "`items`: the condition each record follows." },
+        { "name": "fewest", "type": "count?", "about": "`items`: how many records are allowed." },
+        { "name": "most", "type": "count?" },
+        { "name": "start", "type": "text?", "about": "What it starts as. A date may say `today`." }
+      ]
+    },
+    {
+      "name": "Choice",
+      "about": ["One of the things there is to pick."],
+      "fields": [
+        { "name": "value", "type": "text", "required": true },
+        { "name": "short", "type": "text?", "about": "For a label with no room for the whole of it." }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "about": ["A file of conditions: what one program asks, for another to render."],
+      "fields": [
+        { "name": "lab", "type": "count", "required": true, "about": "The version of this vocabulary. A reader refuses a higher one." },
+        { "name": "kind", "type": "text", "required": true, "about": "What it asks for: `conditions`." },
+        { "name": "from", "type": "text", "about": "The program that wrote it." },
+        { "name": "name", "type": "text", "about": "For people." },
+        { "name": "conditions", "type": "[Condition]", "required": true }
+      ]
+    }
+  ]
+}

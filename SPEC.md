@@ -129,6 +129,18 @@ What a program asks a person, so that a form written in one is rendered by anoth
 document like any other here: `lab`, `from`, and `kind` of `conditions`, with `conditions` in place
 of `items`.
 
+Three programs read this vocabulary, and the types each one declares are written from
+`schema/forms.json` by `tools/generate.py`: `rust/src/forms/generated.rs`,
+`python/labdomain/forms_generated.py` and `dotnet/LabDomain/Forms.Generated.cs`. Those files are
+committed, and the build fails if they do not match the schema, so a change to the contract reaches
+all three or it reaches none.
+
+The generator writes the fields, what each means when it is left out, and what goes on the wire. It
+does not write what a field is called, what goes before a value, or the line-per-field form the test
+vectors check: each binding says those in its own idiom, and the vectors are what hold them to the
+same answer. It does not write an answer either, which is a string, a number, or a list of further
+answers, and so has no field list to drift.
+
 Every reader renders every kind. There is no table of what a binding may decline: a form that opens
 in one program opens in all of them.
 

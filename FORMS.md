@@ -50,22 +50,26 @@ record events, and a log that had to be a contract would make every change to ho
 something a change to three bindings. What the log *produces* — nodes, tracks, exposures — is
 shared; how it got there is not.
 
-## Two things to settle
+## What was settled
 
-**One format on disk, or one model with two spellings.** The model being shared is not enough for a
-form written in one application to open in the other: that needs one file format too. labtrack's
-modules are YAML, LabelForge's conditions are JSON. YAML reads better for something people edit by
-hand, JSON is what the .NET side already parses and what the test vectors use. If the answer is one
-format, one of the two applications has to read something it does not read today.
+**JSON is the contract; labtrack goes on reading YAML.** A form written in one application has to
+open in the other, which takes one file format and not only one model. JSON is canonical: the .NET
+side parses it already, the test vectors are in it, and it is what every document here is. labtrack
+keeps reading its YAML modules as a way of writing one by hand and converts on load, so a lab does
+not lose a format that is pleasant to edit. Two readers there, one of them canonical.
 
-**What a field means where it cannot be shown.** A `date` on a phone, a nested record on a label
-strip. Either every binding must render every kind, or the contract says which kinds an application
-may decline and what it does instead. The second is more honest, and it needs writing down rather
-than discovering.
+**Every binding renders every kind.** Any form opens anywhere, with no table of what an application
+may decline and no form that fails to open on a phone. The cost is real and falls on .NET, which
+must learn dates, nested records and fields with units. It is the stronger guarantee and the one
+that makes a shared form worth having.
 
-## How it would be done
+**The event log stays labtrack's.** iris and LabelForge record no events. What the log produces —
+nodes, tracks, exposures — is shared; how it got there is not, and making it a contract would turn
+every change in how labtrack records something into a change across three bindings.
 
-As part of the conditions work, not before it. That work rewrites what a condition is — medium,
-additions, amounts — and touches `Condition`, `Field` and `Exposure` anyway. Moving them here while
-rebuilding them is one migration through SPEC.md, three bindings and the test vectors. Moving them
-first and changing them after is two.
+## How it is being done
+
+Move first, rebuild after. Today's types come here as they are, both applications are made to
+consume them, and the medium model is built on top afterwards. Two migrations rather than one, each
+smaller, and the contract is working sooner — which is worth more than the tidiness of doing it in a
+single pass.

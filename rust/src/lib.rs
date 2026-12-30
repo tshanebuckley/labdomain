@@ -12,6 +12,9 @@
 pub mod data;
 #[cfg(feature = "github")]
 pub mod files;
+
+/// What a program asks a person, so a form written in one is rendered by another.
+pub mod forms;
 #[cfg(feature = "github")]
 pub mod github;
 #[cfg(feature = "stand-in")]

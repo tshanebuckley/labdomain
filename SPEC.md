@@ -122,3 +122,51 @@ person decides. Deleted on one side: it stays on the other, and doesn't come bac
 | `file`, `read` | `path`; `hash` | the text (`file`: null when it isn't there) |
 | `save` | `files` (path to text or null), `message`, `seen` (path to hash or null) | path to new hash |
 | `look_up` | `code` | the list in `samples/` |
+
+## Forms
+
+What a program asks a person, so that a form written in one is rendered by another. A form is a
+document like any other here: `lab`, `from`, and `kind` of `conditions`, with `conditions` in place
+of `items`.
+
+Every reader renders every kind. There is no table of what a binding may decline: a form that opens
+in one program opens in all of them.
+
+### A condition
+
+| Field | |
+| --- | --- |
+| `id` | what programs call it: `medium`. Unique. |
+| `name` | what people call it: `Medium` |
+| `about` | a sentence for whoever fills it in |
+| `each` | `batch` (one value for the lot) or `every` (a value each, which multiplies a batch of labels). Default `batch`. |
+| `fields` | what it asks. A condition with none asks one unnamed question, described by the condition itself. |
+| `since` | the version of this condition's own shape, counting from 1 |
+
+### A field
+
+| Field | |
+| --- | --- |
+| `key` | what programs call it: `microscope`. Unique within its condition. |
+| `label` | what people call it. Left out: the key, tidied. |
+| `kind` | `text`, `dropdown`, `number`, `date` or `items` |
+| `about` | the grey line under it |
+| `options` | for a dropdown: `[{"value": "RIPA", "short": "R"}]`. `short` is for a label with no room. |
+| `open` | may a value be typed that is not among the options? Default true. |
+| `needed` | must it be answered? Default false. |
+| `longest` | the most characters allowed |
+| `before` | printed before the value on a label: `d` makes `d45` |
+| `before_detail` | printed before it in full, in a QR code: `day ` makes `day 45`. Left out: `before`. |
+| `label_detail` | what people call it where there is room for more |
+| `units` | what the number is in: the same shape as `options` |
+| `unit_apart` | what goes between a number and its unit. Default empty. |
+| `once` | must each value differ from the others? |
+| `of` | `items`: the id of the condition each record follows |
+| `fewest`, `most` | `items`: how many records are allowed |
+| `start` | what it starts as. A date may say `today`. |
+
+### Answers
+
+What was filled in: an object of `key` to value. A value is a string, a number, or — for `items` —
+an array of answers. A key that is not in the form is kept and handed on unchanged, so that an
+older program does not quietly drop what a newer one recorded.

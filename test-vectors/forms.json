@@ -1,0 +1,49 @@
+{
+  "lab": 1,
+  "kind": "conditions",
+  "from": "labdomain spec",
+  "name": "Every kind of question, for the bindings to agree on",
+  "conditions": [
+    {
+      "id": "medium",
+      "name": "Medium",
+      "about": "What the cells are sitting in, and what went into it.",
+      "fields": [
+        { "key": "name", "kind": "dropdown", "needed": true,
+          "options": [
+            { "value": "Neural maintenance medium", "short": "NMM" },
+            { "value": "mTeSR Plus", "short": "mT+" }
+          ] },
+        { "key": "supplements", "kind": "text" },
+        { "key": "volume", "kind": "number", "units": [{ "value": "mL" }, { "value": "µL" }], "unit_apart": " " },
+        { "key": "changed_on", "kind": "date", "start": "today" },
+        { "key": "additions", "kind": "items", "of": "agent", "fewest": 0, "most": 8 }
+      ]
+    },
+    {
+      "id": "agent",
+      "name": "Agent",
+      "each": "every",
+      "fields": [
+        { "key": "name", "kind": "text", "needed": true, "once": true },
+        { "key": "conc", "kind": "number", "before": "c", "before_detail": "at ",
+          "units": [{ "value": "µM" }, { "value": "ng/mL" }] }
+      ]
+    },
+    {
+      "id": "organoid_age",
+      "name": "Age",
+      "fields": [
+        { "key": "days", "kind": "number", "before": "d", "label_detail": "Age in days", "longest": 4 }
+      ]
+    },
+    {
+      "id": "cell_line",
+      "name": "Cell line",
+      "fields": [
+        { "key": "line", "kind": "dropdown", "open": false,
+          "options": [{ "value": "H9" }, { "value": "KOLF2.1J", "short": "K2" }] }
+      ]
+    }
+  ]
+}

@@ -90,3 +90,26 @@ fn every_binding_names_a_carried_document_alike() {
     // It names the document, not the link: nothing here knows what carries it.
     assert!(labdomain::LINK_KIND.starts_with("labdomain."), "{}", labdomain::LINK_KIND);
 }
+
+/// Lineage is a list of codes, not a line of text.
+///
+/// It was `details["From"]` until labdomain 1: codes joined with commas, a well joined to its code
+/// with a space, so `P-0001 A5` and a code containing a space read alike. A reader could print it
+/// and not much else.
+#[test]
+fn what_a_thing_was_made_from_is_a_list_of_codes() {
+    let (_, code, _) = vectors().into_iter().find(|v| v.0 == "tubes.json").unwrap();
+    let doc = Doc::read(&code).unwrap();
+
+    let from = &doc.items[0].made_from;
+    assert_eq!(from.len(), 1);
+    assert_eq!((from[0].code.as_str(), from[0].well.as_deref(), from[0].taken), ("P-0001", Some("A5"), Some(50000)));
+    assert_eq!(from[0].named(), "P-0001 A5");
+
+    // Several sources stay several, which the joined string could not promise.
+    let two = &doc.items[1].made_from;
+    assert_eq!(two.iter().map(|s| s.named()).collect::<Vec<_>>(), ["P-0001 A6", "P-0002 B1"]);
+
+    // And nothing is left behind in the bag it used to travel in.
+    assert!(doc.items.iter().all(|i| !i.details.contains_key("From")), "the old text key is gone");
+}

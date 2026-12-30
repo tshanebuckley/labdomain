@@ -54,3 +54,24 @@ def test_a_carried_document_is_named_alike_in_every_binding():
     assert want["kind"] == labdomain.LINK_KIND
     assert want["field"] == labdomain.LINK_FIELD
     assert labdomain.LINK_KIND.startswith("labdomain.")  # (it names the document, not the link)
+
+
+def test_what_a_thing_was_made_from_is_a_list_of_codes():
+    """Lineage is a list of codes, not a line of text.
+
+    It was ``details["From"]`` until labdomain 1: the codes joined with commas, a well joined to its
+    code with a space, so ``P-0001 A5`` and a code containing a space read alike.
+    """
+    doc = labdomain.read((VECTORS / "tubes.txt").read_text(encoding="utf-8"))
+    items = doc["items"]
+
+    one = labdomain.made_from(items[0])
+    assert len(one) == 1
+    assert (one[0]["code"], one[0]["well"], one[0]["taken"]) == ("P-0001", "A5", 50000)
+    assert labdomain.source_named(one[0]) == "P-0001 A5"
+
+    # Several sources stay several, which the joined string could not promise.
+    assert [labdomain.source_named(s) for s in labdomain.made_from(items[1])] == ["P-0001 A6", "P-0002 B1"]
+
+    # And nothing is left behind in the bag it used to travel in.
+    assert all("From" not in (i.get("details") or {}) for i in items)

@@ -28,6 +28,7 @@ JSON, UTF-8. A field that is unknown or empty is left out. A reader ignores fiel
 | `of` | what it is of, by condition: `{"cell_line": "H9", "organoid_type": "Cortical"}` |
 | `age_days` | the age when it was collected |
 | `collected`, `fixed`, `made` | when; `made`: a slide sectioned, a tube filled |
+| `made_from` | what it was made from: a list of sources, see below. Not `from`, which is the program at the top of a document and the start of an exposure below it |
 | `count` | how many are in it (organoids) |
 | `exposures` | what it was exposed to, in order: see below |
 | `stains` | how it is stained: exposures too, of a staining condition (`panel`) |
@@ -37,6 +38,14 @@ JSON, UTF-8. A field that is unknown or empty is left out. A reader ignores fiel
 An **exposure** is `{"condition": "virus_infection", "record": {...}, "text": "...", "from": when, "until": when}`. `condition` is the id of
 a [LabelForge](https://github.com/tshanebuckley/LabelForge) condition and `record` its values as LabelForge stores them: text by
 field, a number's unit under `<field>_unit`, lists of records. `text` says it in words, for a reader without that condition.
+
+A **source** is `{"code": "P-0001", "well": "A5", "taken": 50000}`. `code` is what is written on the thing it came from, and is the only
+name two programs share; `well` picks one well of a plate that carries one code; `taken` is how many were taken, where they are counted.
+Only `code` is always there. An empty list means nothing was recorded, which is not the same as nothing.
+
+Until this version an item's lineage travelled as a line of text under `details` named `From`: the codes joined with commas, a well joined
+to its code with a space. `P-0001 A5` and a code containing a space read alike, and nothing told a reader which it had. That key is gone,
+and a reader should not look for it.
 
 **When** is a day, `2026-12-24`, or a day and time on the lab's clock, `2026-12-24T14:30`.
 

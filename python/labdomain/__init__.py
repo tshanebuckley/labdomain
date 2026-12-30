@@ -105,3 +105,18 @@ def _unbase45(text: str) -> bytes:
         out += n.to_bytes(len(group) - 1, "big")
     return bytes(out)
 
+def made_from(item: dict) -> list[dict]:
+    """What an item was made from: a list of ``{"code", "well", "taken"}``.
+
+    Each entry names a code, not an id. Until labdomain 1 this was a line of text under
+    ``details["From"]``, with the codes joined by commas and a well joined to its code by a space,
+    so ``P-0001 A5`` and a code containing a space read alike. Nothing reads that key now.
+    """
+    return list(item.get("made_from") or [])
+
+
+def source_named(source: dict) -> str:
+    """What to print for one of them: the code, and the well where there is one."""
+    code = str(source.get("code") or "")
+    well = source.get("well")
+    return f"{code} {well}" if well else code

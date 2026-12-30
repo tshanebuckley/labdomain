@@ -129,6 +129,8 @@ public sealed class Item
     [JsonPropertyName("collected")] public string? Collected { get; set; }
     [JsonPropertyName("fixed")] public string? Fixed { get; set; }
     [JsonPropertyName("made")] public string? Made { get; set; }
+    /// <summary>What it was made from, by code.</summary>
+    [JsonPropertyName("made_from")] public List<Source>? MadeFrom { get; set; }
     [JsonPropertyName("count")] public int? Count { get; set; }
     [JsonPropertyName("exposures")] public List<Exposure>? Exposures { get; set; }
     [JsonPropertyName("stains")] public List<Exposure>? Stains { get; set; }
@@ -139,6 +141,26 @@ public sealed class Item
     public static DateTime? Day(string? when) =>
         when is { Length: >= 10 } && DateTime.TryParseExact(when[..10], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+}
+
+/// <summary>
+/// One of the things an item was made from.
+/// <para>
+/// It names a code, not an id: a code is what is written on the tube and what a scan resolves, and
+/// it is the only name two programs share. Well picks one well of a plate that carries one code.
+/// </para>
+/// </summary>
+public sealed class Source
+{
+    /// <summary>The code written on it, e.g. P-0001.</summary>
+    [JsonPropertyName("code")] public string? Code { get; set; }
+    /// <summary>Which well of it, where the code is a plate's, e.g. A5.</summary>
+    [JsonPropertyName("well")] public string? Well { get; set; }
+    /// <summary>How many were taken, where they are counted.</summary>
+    [JsonPropertyName("taken")] public int? Taken { get; set; }
+
+    /// <summary>What to print: the code, and the well where there is one.</summary>
+    public string Named() => string.IsNullOrEmpty(Well) ? Code ?? "" : $"{Code} {Well}";
 }
 
 /// <summary>A condition something was under, or a stain. The record is as LabelForge stores that condition's values.</summary>

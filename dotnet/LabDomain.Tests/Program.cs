@@ -155,5 +155,26 @@ Test("a setting a reader does not know is handed on", () =>
     True(back.Contains("sideways"), $"what a newer program wrote was dropped: {back}");
 });
 
+// Lineage is a list of codes, not a line of text. It was Details["From"] until labdomain 1: the
+// codes joined with commas, a well joined to its code with a space, so "P-0001 A5" and a code
+// containing a space read alike. LabelForge matched the name "From" out of that bag to print it.
+Test("what a thing was made from is a list of codes", () =>
+{
+    var doc = Doc.Read(File.ReadAllText(Path.Combine(dir, "tubes.txt")));
+    var items = doc.Items!;
+
+    var one = items[0].MadeFrom!;
+    True(one.Count == 1, "one source");
+    True(one[0].Code == "P-0001" && one[0].Well == "A5" && one[0].Taken == 50000, "its code, well and how many were taken");
+    True(one[0].Named() == "P-0001 A5", "what to print for it");
+
+    // Several sources stay several, which the joined string could not promise.
+    var two = items[1].MadeFrom!.Select(s => s.Named()).ToList();
+    True(two.SequenceEqual(new[] { "P-0001 A6", "P-0002 B1" }), $"two sources, got {string.Join(" / ", two)}");
+
+    // And nothing is left behind in the bag it used to travel in.
+    True(items.All(i => i.Details?.ContainsKey("From") != true), "the old text key is gone");
+});
+
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed;

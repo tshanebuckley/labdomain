@@ -119,7 +119,7 @@ public sealed partial class Field
     [JsonPropertyName("detailPrefix")] public string? DetailPrefix { get; set; }
     /// <summary>How it is tagged in a QR code. Unset: its label. Empty: the value alone.</summary>
     [JsonPropertyName("detailLabel")] public string? DetailLabel { get; set; }
-    /// <summary>What the number is in. The first is the default; the chosen one is stored under <key>_unit.</summary>
+    /// <summary>What the number is in. The first is the default; the chosen one is stored under &lt;key&gt;_unit.</summary>
     [JsonPropertyName("units")] public List<Choice> Units { get; set; } = [];
     /// <summary>What goes between a number and its unit.</summary>
     [JsonPropertyName("unitSeparator")] public string UnitSeparator { get; set; } = "";

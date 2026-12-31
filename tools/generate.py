@@ -372,6 +372,19 @@ def camel(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
 
+def xml(text: str) -> str:
+    """Text fit for a C# doc comment.
+
+    These are XML, so a schema note like `<key>_unit` reads as an unclosed element and the compiler
+    says so. Backticks come out because XML has no use for them; the three XML characters go in as
+    entities. Ampersand first, or it would escape the escapes.
+    """
+    out = text.replace("`", "")
+    for char, entity in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;")):
+        out = out.replace(char, entity)
+    return out
+
+
 def cs_init(schema: dict, f: dict) -> str:
     if defaulted(f):
         value = f["default"]
@@ -411,15 +424,15 @@ def dotnet(schema: dict) -> str:
 
     for e in schema["enums"]:
         name = CS_ENUM_CLASS.get(e["name"], e["name"] + "s")
-        out += ["/// <summary>" + " ".join(about_of(e)[:1]) + "</summary>", f"public static class {name}", "{"]
+        out += ["/// <summary>" + xml(" ".join(about_of(e)[:1])) + "</summary>", f"public static class {name}", "{"]
         for v in e["values"]:
             if v.get("about"):
-                out.append(f"    /// <summary>{v['about']}</summary>")
+                out.append(f"    /// <summary>{xml(v['about'])}</summary>")
             out.append(f'    public const string {v["name"]} = {json.dumps(v["json"])};')
         out += ["}", ""]
 
     for t in schema["types"]:
-        out += ["/// <summary>" + " ".join(about_of(t)[:1]) + "</summary>"]
+        out += ["/// <summary>" + xml(" ".join(about_of(t)[:1])) + "</summary>"]
         if t.get("codec") == "hand":
             out.append(f"[JsonConverter(typeof({t['name']}Converter))]")
         out += [f"public sealed partial class {t['name']}", "{"]
@@ -431,7 +444,7 @@ def dotnet(schema: dict) -> str:
             ]
         for f in t["fields"]:
             if f.get("about"):
-                out.append(f"    /// <summary>{f['about'].replace('`', '')}</summary>")
+                out.append(f"    /// <summary>{xml(f['about'])}</summary>")
             name = f.get("cs") or camel(f["name"])
             out.append(f"    [JsonPropertyName({json.dumps(f['name'])})] public {cs_type(schema, f)} {name} {{ get; set; }}{cs_init(schema, f)}")
         out += ["}", ""]

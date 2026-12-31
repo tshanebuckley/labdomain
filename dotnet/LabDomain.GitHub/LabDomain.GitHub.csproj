@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageId>LabDomain.GitHub</PackageId>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Authors>Shane Buckley</Authors>
     <Description>Modules, templates and data in repositories on GitHub: labdomain's Rust library, called from .NET.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

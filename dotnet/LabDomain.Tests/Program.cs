@@ -200,5 +200,29 @@ Test("what a thing was made from is a list of codes", () =>
     True(items.All(i => i.Details?.ContainsKey("From") != true), "the old text key is gone");
 });
 
+// A count is int on both sides, required or not. It was uint for a required count and int? for an
+// optional one, so every call site that touched both had to cast one way or the other.
+Test("a count is an int whether or not it is optional", () =>
+{
+    var f = JsonSerializer.Deserialize<Field>("""{"key":"stains","type":"items","minItems":1,"maxItems":3}""")!;
+    int fewest = f.MinItems;          // no cast
+    int? most = f.MaxItems;           // and the same type either way
+    True(fewest == 1 && most == 3, $"read {fewest} and {most}");
+    var c = JsonSerializer.Deserialize<Condition>("""{"id":"x","name":"X","schemaVersion":2}""")!;
+    int version = c.SchemaVersion;
+    True(version == 2, $"a condition's own version: {version}");
+});
+
+Test("an option can be made in one line", () =>
+{
+    // Writing out Value and Short for every known option is what this spares.
+    var bare = new Choice("SOX2");
+    var withShort = new Choice("Vehicle", "Veh");
+    True(bare.Value == "SOX2" && bare.Short is null, "a value on its own");
+    True(withShort.Briefly() == "Veh", "and one with a short form");
+    True(JsonSerializer.Serialize(new List<Choice> { bare, withShort })
+         == """["SOX2",{"value":"Vehicle","short":"Veh"}]""", "each still writes the way it reads");
+});
+
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed;

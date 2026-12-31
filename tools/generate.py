@@ -363,7 +363,12 @@ def python(schema: dict) -> str:
 
 # ------------------------------------------------------------------- the C#
 
-CS_TYPES = {"text": "string", "text?": "string?", "flag": "bool", "count": "uint", "count?": "int?", "int": "long", "any?": "JsonNode?"}
+# A count is int here and u32 in Rust. C# callers pass ints around, and uint for a required count
+# beside int? for an optional one made every call site cast one way or the other for no gain. The
+# asymmetry that remains is that Rust refuses a negative count where C# would take it; a negative
+# maxLength or minItems is nonsense either way, and the stricter reading belongs in the reference
+# binding rather than in every consumer's arithmetic.
+CS_TYPES = {"text": "string", "text?": "string?", "flag": "bool", "count": "int", "count?": "int?", "int": "long", "any?": "JsonNode?"}
 
 CS_ENUM_CLASS = {"ConditionKind": "ConditionKinds", "ConditionInput": "ConditionInputs", "FieldKind": "FieldKinds"}
 

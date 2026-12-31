@@ -57,6 +57,15 @@ internal sealed class ChoiceConverter : JsonConverter<Choice>
 
 public sealed partial class Choice
 {
+    public Choice() { }
+
+    /// <summary>One option, with the short form a narrow label falls back to.</summary>
+    public Choice(string value, string? shortForm = null)
+    {
+        Value = value;
+        Short = shortForm;
+    }
+
     /// <summary>What to print where there is no room for the whole of it.</summary>
     public string Briefly() => string.IsNullOrEmpty(Short) ? Value : Short!;
 }

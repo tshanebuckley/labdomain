@@ -12,7 +12,7 @@ import json
 import zlib
 from typing import Any
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 VERSION = 1  # of the vocabulary
 PREFIX = "LABDOMAIN1:"
 MAX_DOC = 256 * 1024

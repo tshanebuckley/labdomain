@@ -50,7 +50,7 @@ public sealed partial class Condition
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
     /// <summary>The version of this condition's own shape.</summary>
-    [JsonPropertyName("schemaVersion")] public uint SchemaVersion { get; set; } = 1;
+    [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; set; } = 1;
     /// <summary>What programs call it: medium.</summary>
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     /// <summary>What people call it.</summary>
@@ -130,7 +130,7 @@ public sealed partial class Field
     /// <summary>items: the id of the condition each record follows.</summary>
     [JsonPropertyName("condition")] public string? Condition { get; set; }
     /// <summary>items: fewest records allowed.</summary>
-    [JsonPropertyName("minItems")] public uint MinItems { get; set; }
+    [JsonPropertyName("minItems")] public int MinItems { get; set; }
     /// <summary>items: most records allowed.</summary>
     [JsonPropertyName("maxItems")] public int? MaxItems { get; set; }
     /// <summary>What it starts as. A date may say today.</summary>
@@ -150,7 +150,7 @@ public sealed partial class Choice
 public sealed partial class Sheet
 {
     /// <summary>The version of this vocabulary. A reader refuses a higher one.</summary>
-    [JsonPropertyName("lab")] public uint Lab { get; set; }
+    [JsonPropertyName("lab")] public int Lab { get; set; }
     /// <summary>What it carries: conditions.</summary>
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     /// <summary>The program that wrote it.</summary>
